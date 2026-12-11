@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AuditoRes · User dashboard</title>
+    <meta name="color-scheme" content="light" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
+    <script defer src="data.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body data-page="user-dashboard">
+    <header class="topbar">
+      <a class="brand" href="user-dashboard.html">
+        <span class="brand-logo"><img src="CCISLOGO.png" alt="CCIS logo" /></span>
+        <span><span class="brand-name">Audito<span>Res</span></span><small class="brand-caption">CCIS Auditorium Reservation System</small></span>
+      </a>
+      <nav class="main-nav" id="main-nav" aria-label="User navigation">
+        <a class="nav-link" data-nav-key="dashboard" href="user-dashboard.html">Dashboard</a>
+        <a class="nav-link" data-nav-key="calendar" href="user-calendar.html">Calendar</a>
+        <a class="nav-link" data-nav-key="reserve" href="user-reservation.html">Request reservation</a>
+        <a class="nav-link" data-nav-key="reservations" href="user-reservations.html">My reservations</a>
+        <a class="nav-link" data-nav-key="reviews" href="user-reviews.html">My reviews</a>
+        <a class="nav-link" data-nav-key="profile" href="user-profile.html">My profile</a>
+        <button class="nav-link mobile-logout" data-action="logout">Log out</button>
+      </nav>
+      <span class="user-chip"><span class="avatar-small" id="nav-avatar">U</span><span class="chip-name" id="nav-user-name">User</span></span>
+      <button class="logout-button" data-action="logout">Log out</button>
+      <button class="menu-button" data-action="menu" aria-label="Open menu">☰</button>
+    </header>
+    <div class="mobile-scrim" data-action="close-menu"></div>
+    <main class="page-shell" id="app-content"></main>
+  </body>
+</html>
