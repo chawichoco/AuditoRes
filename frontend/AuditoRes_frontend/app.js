@@ -534,6 +534,7 @@
         Banned: users.filter((x) => x.accountStatus === "Banned").length,
       };
       return (
+        '<div style="margin-bottom:24px"><a href="admin-applications.html" style="color:inherit;text-decoration:none;font-weight:600">← Back</a></div>' +
         pageHeader(
           "Administration",
           "Users",
@@ -579,6 +580,7 @@
     }
     if (pageKey === "logs")
       return (
+        '<div style="margin-bottom:24px"><a href="admin-applications.html" style="color:inherit;text-decoration:none;font-weight:600">← Back</a></div>' +
         pageHeader(
           "Administration",
           "Logs",
@@ -1767,7 +1769,7 @@
           message.textContent = error;
           return;
         }
-        const fullName = String(data.get("name") || "").trim().split(/\\s+/);
+        const fullName = String(data.get("name") || "").trim().split(/\s+/);
         const first_name = fullName.shift() || "";
         const last_name = fullName.join(" ") || "-";
         try {
