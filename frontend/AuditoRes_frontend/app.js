@@ -1075,18 +1075,6 @@
                   </span>
                 </label>
               </div>
-              <label class="field">
-                Role
-                <select name="role" id="register-role">
-                  <option>Staff</option>
-                  <option>Instructor</option>
-                  <option>Organization</option>
-                </select>
-              </label>
-              <label class="field org-field" hidden>
-                Organization name
-                <input name="organization" />
-              </label>
               <label class="terms-field">
                 <input type="checkbox" name="terms" required />
                 <span>I agree to the terms and reservation guidelines.</span>
@@ -1686,11 +1674,6 @@
         field.hidden = event.target.value !== "Organization";
         $("#booking-org").required = !field.hidden;
       }
-      if (event.target.id === "register-role") {
-        const field = $(".org-field");
-        field.hidden = event.target.value !== "Organization";
-        $("input[name=organization]").required = !field.hidden;
-      }
       if (event.target.name === "accountType") {
         $("#login-form input[name=email]").placeholder =
           event.target.value === "admin"
@@ -1770,17 +1753,13 @@
         const data = new FormData(form),
           email = String(data.get("email") || "").trim(),
           password = String(data.get("password") || ""),
-          confirm = String(data.get("confirm") || ""),
-          role = String(data.get("role")),
-          organization = String(data.get("organization") || "");
+          confirm = String(data.get("confirm") || "");
         let error = "";
         if (!/^[^\s@]+@gmail\.com$/i.test(email))
           error = "Use a valid Gmail address.";
         else if (password.length < 8)
           error = "Password must be at least 8 characters.";
         else if (password !== confirm) error = "Passwords do not match.";
-        else if (role === "Organization" && !organization.trim())
-          error = "Organization name is required.";
         else if (!data.get("terms"))
           error = "Please accept the terms to continue.";
         if (error) {
