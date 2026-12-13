@@ -3,11 +3,20 @@ import AuthView from "../views/AuthView.vue";
 import AdminApplicationsView from "../views/AdminApplicationsView.vue";
 import AuthenticatedLayout from "../layouts/AuthenticatedLayout.vue";
 import PagePlaceholder from "../views/PagePlaceholder.vue";
+import UserDashboardView from "../views/UserDashboardView.vue";
+import UserCalendarView from "../views/UserCalendarView.vue";
+import ReservationRequestView from "../views/ReservationRequestView.vue";
+import UserReservationsView from "../views/UserReservationsView.vue";
+import UserReviewsView from "../views/UserReviewsView.vue";
+import UserProfileView from "../views/UserProfileView.vue";
 import { API_TOKEN_KEY } from "../services/api.js";
 import { useAppStore } from "../stores/app.js";
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to) {
+    return to.hash ? { el: to.hash } : { top: 0 };
+  },
   routes: [
     { path: "/", redirect: "/login" },
     {
@@ -34,13 +43,13 @@ const router = createRouter({
       meta: { requiresAuth: true, role: "user" },
       children: [
         { path: "", redirect: { name: "user-dashboard" } },
-        { path: "dashboard", name: "user-dashboard", component: PagePlaceholder, meta: { title: "Dashboard" } },
-        { path: "calendar", name: "user-calendar", component: PagePlaceholder, meta: { title: "Calendar" } },
-        { path: "reservation", name: "user-reservation", component: PagePlaceholder, meta: { title: "Request reservation" } },
-        { path: "reservations", name: "user-reservations", component: PagePlaceholder, meta: { title: "My reservations" } },
+        { path: "dashboard", name: "user-dashboard", component: UserDashboardView, meta: { title: "Dashboard" } },
+        { path: "calendar", name: "user-calendar", component: UserCalendarView, meta: { title: "Calendar" } },
+        { path: "reservation", name: "user-reservation", component: ReservationRequestView, meta: { title: "Request reservation" } },
+        { path: "reservations", name: "user-reservations", component: UserReservationsView, meta: { title: "My reservations" } },
         { path: "history", redirect: { name: "user-reservations", hash: "#past-reservations" } },
-        { path: "reviews", name: "user-reviews", component: PagePlaceholder, meta: { title: "My reviews" } },
-        { path: "profile", name: "user-profile", component: PagePlaceholder, meta: { title: "My profile" } },
+        { path: "reviews", name: "user-reviews", component: UserReviewsView, meta: { title: "My reviews" } },
+        { path: "profile", name: "user-profile", component: UserProfileView, meta: { title: "My profile" } },
       ],
     },
     {
