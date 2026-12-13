@@ -21,7 +21,16 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  admin: {
+    type: Boolean,
+    default: false,
+  },
+  newReservationIds: {
+    type: Array,
+    default: () => [],
+  },
 });
+const emit = defineEmits(["approve", "reject"]);
 
 const groups = computed(() => {
   const buckets = new Map();
@@ -69,7 +78,13 @@ function canLeaveFeedback(reservation) {
         :key="reservation.id"
         class="timeline-item"
       >
-        <ReservationCard :reservation="reservation" />
+        <ReservationCard
+          :reservation="reservation"
+          :admin="admin"
+          :is-new="newReservationIds.includes(reservation.id)"
+          @approve="emit('approve', $event)"
+          @reject="emit('reject', $event)"
+        />
         <FeedbackForm
           v-if="canLeaveFeedback(reservation)"
           :reservation="reservation"

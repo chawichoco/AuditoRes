@@ -76,7 +76,7 @@ onMounted(loadApplications);
 </script>
 
 <template>
-  <section>
+  <section class="admin-applications-page">
     <header class="page-heading">
       <div>
         <p class="eyebrow">Administration</p>
@@ -88,13 +88,22 @@ onMounted(loadApplications);
     </header>
 
     <div class="toolbar" style="gap: 10px">
-      <RouterLink class="secondary-button" :to="{ name: 'admin-applications' }">
+      <RouterLink
+        class="secondary-button application-nav-button"
+        :to="{ name: 'admin-applications' }"
+      >
         Account Applications
       </RouterLink>
-      <RouterLink class="secondary-button" :to="{ name: 'admin-logs' }">
+      <RouterLink
+        class="secondary-button application-nav-button"
+        :to="{ name: 'admin-logs' }"
+      >
         Activity Logs
       </RouterLink>
-      <RouterLink class="secondary-button" :to="{ name: 'admin-users' }">
+      <RouterLink
+        class="secondary-button application-nav-button"
+        :to="{ name: 'admin-users' }"
+      >
         Manage Users
       </RouterLink>
     </div>
@@ -168,22 +177,24 @@ onMounted(loadApplications);
               </td>
               <td>
                 <template v-if="person.account_status === 'PENDING'">
-                  <button
-                    class="primary-button"
-                    type="button"
-                    :disabled="busyUserId !== null"
-                    @click="updateAccount(person, 'APPROVED')"
-                  >
-                    {{ busyUserId === person.user_id ? "Saving…" : "Approve" }}
-                  </button>
-                  <button
-                    class="danger-button"
-                    type="button"
-                    :disabled="busyUserId !== null"
-                    @click="updateAccount(person, 'REJECTED')"
-                  >
-                    Reject
-                  </button>
+                  <div class="application-actions">
+                    <button
+                      class="primary-button application-decision-button"
+                      type="button"
+                      :disabled="busyUserId !== null"
+                      @click="updateAccount(person, 'APPROVED')"
+                    >
+                      {{ busyUserId === person.user_id ? "Saving…" : "Approve" }}
+                    </button>
+                    <button
+                      class="danger-button application-decision-button"
+                      type="button"
+                      :disabled="busyUserId !== null"
+                      @click="updateAccount(person, 'REJECTED')"
+                    >
+                      Reject
+                    </button>
+                  </div>
                 </template>
                 <template v-else>—</template>
               </td>

@@ -12,8 +12,16 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  admin: {
+    type: Boolean,
+    default: false,
+  },
+  isNew: {
+    type: Boolean,
+    default: false,
+  },
 });
-const emit = defineEmits(["cancel"]);
+const emit = defineEmits(["cancel", "approve", "reject"]);
 const appStore = useAppStore();
 const now = ref(Date.now());
 let timer;
@@ -69,10 +77,14 @@ onUnmounted(() => {
 <template>
   <article class="list-row">
     <div>
+      <div v-if="admin && isNew" class="new-mark">New request</div>
       <h3>{{ reservation.eventName }}</h3>
       <p>
         <strong>{{ formatDate(reservation.date) }}</strong>
         · {{ formatTime(reservation.startTime) }}–{{ formatTime(reservation.endTime) }}
+      </p>
+      <p v-if="admin && person">
+        Requested by {{ person.name }} · {{ person.email }}
       </p>
       <p class="role-line">{{ roleLine }}</p>
       <p v-if="reservation.purpose">{{ reservation.purpose }}</p>
@@ -82,6 +94,22 @@ onUnmounted(() => {
       <p v-if="reservation.conflicting" class="inline-error">
         This request conflicts with another approved reservation.
       </p>
+      <div v-if="admin && reservation.status === 'Pending'" class="toolbar row-actions">
+        <button
+          class="primary-button"
+          type="button"
+          @click="emit('approve', reservation.id)"
+        >
+          Approve
+        </button>
+        <button
+          class="danger-button"
+          type="button"
+          @click="emit('reject', reservation.id)"
+        >
+          Reject
+        </button>
+      </div>
     </div>
     <div class="list-row-side">
       <span class="status-badge" :class="statusClass">{{ reservation.status }}</span>

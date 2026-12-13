@@ -1,8 +1,14 @@
 import { createRouter, createWebHistory } from "vue-router";
 import AuthView from "../views/AuthView.vue";
+import AdminCalendarView from "../views/AdminCalendarView.vue";
+import AdminDashboardView from "../views/AdminDashboardView.vue";
+import AdminFeedbackView from "../views/AdminFeedbackView.vue";
+import AdminLogsView from "../views/AdminLogsView.vue";
+import AdminProfileView from "../views/AdminProfileView.vue";
+import AdminReservationsView from "../views/AdminReservationsView.vue";
+import AdminUsersView from "../views/AdminUsersView.vue";
 import AdminApplicationsView from "../views/AdminApplicationsView.vue";
 import AuthenticatedLayout from "../layouts/AuthenticatedLayout.vue";
-import PagePlaceholder from "../views/PagePlaceholder.vue";
 import UserDashboardView from "../views/UserDashboardView.vue";
 import UserCalendarView from "../views/UserCalendarView.vue";
 import ReservationRequestView from "../views/ReservationRequestView.vue";
@@ -58,15 +64,15 @@ const router = createRouter({
       meta: { requiresAuth: true, role: "admin" },
       children: [
         { path: "", redirect: { name: "admin-dashboard" } },
-        { path: "dashboard", name: "admin-dashboard", component: PagePlaceholder, meta: { title: "Dashboard" } },
-        { path: "reservations", name: "admin-reservations", component: PagePlaceholder, meta: { title: "Reservations" } },
+        { path: "dashboard", name: "admin-dashboard", component: AdminDashboardView, meta: { title: "Dashboard" } },
+        { path: "reservations", name: "admin-reservations", component: AdminReservationsView, meta: { title: "Reservations" } },
         { path: "history", redirect: { name: "admin-reservations", hash: "#past-reservations" } },
-        { path: "calendar", name: "admin-calendar", component: PagePlaceholder, meta: { title: "Calendar" } },
-        { path: "feedback", name: "admin-feedback", component: PagePlaceholder, meta: { title: "Feedback" } },
+        { path: "calendar", name: "admin-calendar", component: AdminCalendarView, meta: { title: "Calendar" } },
+        { path: "feedback", name: "admin-feedback", component: AdminFeedbackView, meta: { title: "Feedback" } },
         { path: "applications", name: "admin-applications", component: AdminApplicationsView, meta: { title: "Account applications" } },
-        { path: "users", name: "admin-users", component: PagePlaceholder, meta: { title: "Users" } },
-        { path: "logs", name: "admin-logs", component: PagePlaceholder, meta: { title: "Logs" } },
-        { path: "profile", name: "admin-profile", component: PagePlaceholder, meta: { title: "Admin profile" } },
+        { path: "users", name: "admin-users", component: AdminUsersView, meta: { title: "Users" } },
+        { path: "logs", name: "admin-logs", component: AdminLogsView, meta: { title: "Logs" } },
+        { path: "profile", name: "admin-profile", component: AdminProfileView, meta: { title: "Admin profile" } },
       ],
     },
     { path: "/:pathMatch(.*)*", redirect: "/login" },
