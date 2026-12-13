@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <script>
+      try {
+        const theme = localStorage.getItem("auditores.theme");
+        document.documentElement.setAttribute(
+          "data-theme",
+          theme === "dark" || theme === "light" ? theme : "light",
+        );
+        document
+          .querySelector('meta[name="color-scheme"]')
+          .setAttribute("content", theme === "dark" ? "dark" : "light");
+      } catch {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    </script>
+    <title>AuditoRes</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
