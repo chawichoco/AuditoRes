@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory } from "vue-router";
-import AuthPlaceholder from "../views/AuthPlaceholder.vue";
+import AuthView from "../views/AuthView.vue";
+import AdminApplicationsView from "../views/AdminApplicationsView.vue";
 import AuthenticatedLayout from "../layouts/AuthenticatedLayout.vue";
 import PagePlaceholder from "../views/PagePlaceholder.vue";
+import { API_TOKEN_KEY } from "../services/api.js";
 import { useAppStore } from "../stores/app.js";
 
 const router = createRouter({
@@ -11,19 +13,19 @@ const router = createRouter({
     {
       path: "/login",
       name: "login",
-      component: AuthPlaceholder,
+      component: AuthView,
       meta: { title: "Welcome to AuditoRes", pageType: "login" },
     },
     {
       path: "/register",
       name: "register",
-      component: AuthPlaceholder,
+      component: AuthView,
       meta: { title: "Create account", pageType: "register" },
     },
     {
       path: "/forgot-password",
       name: "forgot-password",
-      component: AuthPlaceholder,
+      component: AuthView,
       meta: { title: "Forgot password?", pageType: "forgot" },
     },
     {
@@ -52,7 +54,7 @@ const router = createRouter({
         { path: "history", redirect: { name: "admin-reservations", hash: "#past-reservations" } },
         { path: "calendar", name: "admin-calendar", component: PagePlaceholder, meta: { title: "Calendar" } },
         { path: "feedback", name: "admin-feedback", component: PagePlaceholder, meta: { title: "Feedback" } },
-        { path: "applications", name: "admin-applications", component: PagePlaceholder, meta: { title: "Account applications" } },
+        { path: "applications", name: "admin-applications", component: AdminApplicationsView, meta: { title: "Account applications" } },
         { path: "users", name: "admin-users", component: PagePlaceholder, meta: { title: "Users" } },
         { path: "logs", name: "admin-logs", component: PagePlaceholder, meta: { title: "Logs" } },
         { path: "profile", name: "admin-profile", component: PagePlaceholder, meta: { title: "Admin profile" } },
@@ -68,7 +70,8 @@ router.beforeEach((to) => {
 
   const appStore = useAppStore();
   const currentUser = appStore.currentUser;
-  if (!currentUser) return { name: "login", query: { redirect: to.fullPath } };
+  if (!currentUser || !localStorage.getItem(API_TOKEN_KEY))
+    return { name: "login", query: { redirect: to.fullPath } };
 
   const isAdmin = Boolean(currentUser.isAdmin) || currentUser.role === "Admin";
   if (protectedRoute.meta.role === "admin" && !isAdmin)
