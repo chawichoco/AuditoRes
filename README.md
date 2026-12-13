@@ -1,3 +1,11 @@
+GROUP MEMBERS:
+(frontend)
+Morgadez, Eunice A.
+Salazar, Kimberlee Kate V.
+(backend)
+Rollorata, Elebeth
+Yaun, Jasper Rey A.
+
 # AuditoRes Complete Project
 
 - `frontend/` — your supplied HTML/CSS/JavaScript frontend (preserved as supplied).
