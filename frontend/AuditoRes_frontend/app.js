@@ -1102,20 +1102,231 @@
       </main>
     `;
   }
-  function forgotPage() {
-    const stage = Number(sessionStorage.getItem("auditores.resetStage") || 1);
-    const email = sessionStorage.getItem("auditores.resetEmail") || "";
-    const message = sessionStorage.getItem("auditores.resetMessage") || "";
-    if (stage === 1)
-      return '<main class="auth-shell forgot-shell"><section class="auth-content"><div class="auth-card"><p class="eyebrow">RESET PASSWORD</p><h2>Forgot password?</h2><p class="muted">Enter the Gmail address on your account.</p><form id="forgot-email-form" class="form-stack"><label class="field">Gmail address<input type="email" name="email" required></label><p class="form-message"></p><button class="primary-button">Send reset code →</button></form><div class="auth-links"><a href="login.html">Back to login</a></div></div></section></main>';
-    if (stage === 2)
-      return `<main class="auth-shell forgot-shell"><section class="auth-content"><div class="auth-card"><p class="eyebrow">DEMO RESET FLOW</p><h2>Check your inbox.</h2><p class="muted">A reset code was sent to your Gmail: <strong>${esc(email)}</strong>.</p><p class="message">Demo code: <strong>482913</strong></p><form id="reset-code-form" class="form-stack"><label class="field">Reset code<input name="code" inputmode="numeric" required></label><label class="field">New password<input name="password" type="password" minlength="8" required></label><label class="field">Confirm new password<input name="confirm" type="password" required></label><p class="form-message"></p><button class="primary-button">Reset password →</button></form></div></section></main>`;
-    return (
-      '<main class="auth-shell forgot-shell"><section class="auth-content"><div class="auth-card"><p class="message">' +
-      esc(message || "Your password was reset successfully.") +
-      '</p><a class="primary-button" href="login.html">Back to login →</a></div></section></main>'
-    );
+
+
+let otpResendTimer = null;
+
+function updateOtpResendCountdown() {
+  const button = document.getElementById(
+    "resend-otp-button"
+  );
+
+  if (!button) return;
+
+  const sentAt = Number(
+    sessionStorage.getItem("auditores.resetSentAt") || 0
+  );
+
+  const remaining = Math.max(
+    0,
+    60000 - (Date.now() - sentAt)
+  );
+
+  if (remaining > 0) {
+    const seconds = Math.ceil(remaining / 1000);
+
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+
+    button.disabled = true;
+
+    button.textContent =
+      "Resend code in " +
+      String(minutes).padStart(2, "0") +
+      ":" +
+      String(remainder).padStart(2, "0");
+
+  } else {
+    button.disabled = false;
+    button.textContent = "Resend OTP";
   }
+}
+
+  
+function forgotPage() {
+  const stage = Number(
+    sessionStorage.getItem("auditores.resetStage") || 1
+  );
+
+  const email =
+    sessionStorage.getItem("auditores.resetEmail") || "";
+
+  const message =
+    sessionStorage.getItem("auditores.resetMessage") || "";
+
+  // STAGE 1: Enter Gmail
+  if (stage === 1) {
+    return `
+      <main class="auth-shell forgot-shell">
+        <section class="auth-content">
+          <div class="auth-card">
+            <p class="eyebrow">RESET PASSWORD</p>
+            <h2>Forgot password?</h2>
+
+            <p class="muted">
+              Enter the Gmail address registered
+              to your AuditoRes account.
+            </p>
+
+            <form id="forgot-email-form" class="form-stack">
+              <label class="field">
+                Gmail address
+                <input
+                  type="email"
+                  name="email"
+                  placeholder="you@gmail.com"
+                  required
+                >
+              </label>
+
+              <p class="form-message"></p>
+
+              <button class="primary-button">
+                Send OTP →
+              </button>
+            </form>
+
+            <div class="auth-links">
+              <a href="login.html">Back to login</a>
+            </div>
+          </div>
+        </section>
+      </main>
+    `;
+  }
+
+  
+// STAGE 2: Enter OTP
+if (stage === 2) {
+  return `
+    <main class="auth-shell forgot-shell">
+      <section class="auth-content">
+        <div class="auth-card">
+          <p class="eyebrow">EMAIL VERIFICATION</p>
+          <h2>Check your Gmail.</h2>
+
+          <p class="muted">
+            We sent a six-digit verification code
+            to <strong>${esc(email)}</strong>.
+          </p>
+
+          <form id="reset-code-form" class="form-stack">
+            <label class="field">
+              Enter OTP code
+              <input
+                name="otp"
+                type="text"
+                inputmode="numeric"
+                maxlength="6"
+                pattern="[0-9]{6}"
+                placeholder="000000"
+                autocomplete="one-time-code"
+                required
+              >
+            </label>
+
+            <p class="form-message" aria-live="polite"></p>
+
+            <button class="primary-button">
+              Verify OTP →
+            </button>
+          </form>
+
+          <!-- RESEND OTP -->
+          <form id="resend-otp-form" class="form-stack">
+            <p class="muted">
+              Didn't receive your code?
+            </p>
+
+            <p class="form-message" aria-live="polite"></p>
+
+            <button
+              type="submit"
+              id="resend-otp-button"
+              class="secondary-button"
+              disabled
+            >
+              Resend code in 01:00
+            </button>
+          </form>
+
+          <div class="auth-links">
+            <a href="login.html">Back to login</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  `;
+}
+
+
+  // STAGE 3: Create new password
+  if (stage === 3) {
+    return `
+      <main class="auth-shell forgot-shell">
+        <section class="auth-content">
+          <div class="auth-card">
+            <p class="eyebrow">NEW PASSWORD</p>
+            <h2>Create new password.</h2>
+
+            <p class="muted">
+              Enter your new password below.
+            </p>
+
+            <form id="reset-password-form" class="form-stack">
+              <label class="field">
+                New password
+                <input
+                  name="password"
+                  type="password"
+                  minlength="8"
+                  required
+                >
+              </label>
+
+              <label class="field">
+                Confirm new password
+                <input
+                  name="confirm"
+                  type="password"
+                  minlength="8"
+                  required
+                >
+              </label>
+
+              <p class="form-message"></p>
+
+              <button class="primary-button">
+                Reset password →
+              </button>
+            </form>
+          </div>
+        </section>
+      </main>
+    `;
+  }
+
+  // STAGE 4: Success
+  return `
+    <main class="auth-shell forgot-shell">
+      <section class="auth-content">
+        <div class="auth-card">
+          <p class="eyebrow">PASSWORD UPDATED</p>
+          <h2>Success!</h2>
+
+          <p class="message">
+            ${esc(message || "Your password has been reset successfully.")}
+          </p>
+
+          <a class="primary-button" href="login.html">
+            Back to login →
+          </a>
+        </div>
+      </section>
+    </main>
+  `;
+}
+
   function updateCountdowns() {
     document.querySelectorAll("[data-countdown]").forEach((node) => {
       const remaining =
@@ -1142,7 +1353,7 @@
   function setup() {
     if (
       currentPage === "login" &&
-      sessionStorage.getItem("auditores.resetStage") === "3"
+      sessionStorage.getItem("auditores.resetStage") === "4"
     ) {
       sessionStorage.removeItem("auditores.resetStage");
       sessionStorage.removeItem("auditores.resetEmail");
@@ -1171,6 +1382,33 @@
       document.body.append(...container.childNodes);
     }
     bind();
+
+    // Start OTP resend countdown
+    if (otpResendTimer) {
+      clearInterval(otpResendTimer);
+    }
+
+    const resendButton = document.getElementById(
+      "resend-otp-button"
+    );
+
+    if (resendButton) {
+
+      if (!sessionStorage.getItem("auditores.resetSentAt")) {
+        sessionStorage.setItem(
+          "auditores.resetSentAt",
+          Date.now().toString()
+        );
+      }
+
+      updateOtpResendCountdown();
+
+      otpResendTimer = setInterval(
+        updateOtpResendCountdown,
+        1000
+      );
+    }
+
     refreshDynamic();
     if (location.hash) {
       const target = document.getElementById(location.hash.slice(1));
@@ -1788,9 +2026,20 @@
           message.textContent = error;
           return;
         }
-        const fullName = String(data.get("name") || "").trim().split(/\\s+/);
-        const first_name = fullName.shift() || "";
-        const last_name = fullName.join(" ") || "-";
+        
+        const fullName = String(data.get("name") || "").trim();
+
+        const nameParts = fullName.split(/\s+/).filter(Boolean);
+
+        if (nameParts.length < 2) {
+          message.className = "inline-error";
+          message.textContent = "Please enter both your first name and last name.";
+          return;
+        }
+
+        const first_name = nameParts.shift();
+        const last_name = nameParts.join(" ");
+
         try {
           await apiRequest("/auth/register", { method: "POST", body: JSON.stringify({ first_name, last_name, email, password }) });
           location.href = "login.html?message=" + encodeURIComponent("Account application submitted. You can sign in after an administrator approves it.");
@@ -1800,63 +2049,229 @@
         }
         return;
       }
+      
       if (form.id === "forgot-email-form") {
-        const email = String(new FormData(form).get("email") || "")
-          .trim()
-          .toLowerCase();
-        if (
-          !/^[^\s@]+@gmail\.com$/i.test(email) ||
-          !D.state.users.some((x) => x.email.toLowerCase() === email)
-        ) {
+        const email = String(
+          new FormData(form).get("email") || ""
+        ).trim().toLowerCase();
+
+        if (!/^[^\s@]+@gmail\.com$/i.test(email)) {
           message.className = "inline-error";
-          message.textContent = "No account was found with that Gmail address.";
+          message.textContent = "Enter a valid Gmail address.";
           return;
         }
-        sessionStorage.setItem("auditores.resetEmail", email);
-        sessionStorage.setItem("auditores.resetStage", "2");
-        location.reload();
+
+        try {
+          await apiRequest("/auth/forgot-password", {
+            method: "POST",
+            body: JSON.stringify({ email })
+          });
+
+          sessionStorage.setItem("auditores.resetEmail", email);
+
+          sessionStorage.setItem(
+            "auditores.resetSentAt",
+            Date.now().toString()
+          );
+
+          sessionStorage.setItem(
+            "auditores.resetStage",
+            "2"
+          );
+
+          location.reload();
+
+        } catch (error) {
+          message.className = "inline-error";
+          message.textContent = error.message;
+        }
+
         return;
       }
+
+      
       if (form.id === "reset-code-form") {
-        const data = new FormData(form),
-          pw = String(data.get("password")),
-          confirm = String(data.get("confirm"));
-        if (data.get("code") !== "482913") {
+        const data = new FormData(form);
+
+        const otp = String(data.get("otp") || "").trim();
+
+        const email =
+          sessionStorage.getItem("auditores.resetEmail");
+
+        if (!/^[0-9]{6}$/.test(otp)) {
           message.className = "inline-error";
-          message.textContent = "That reset code is incorrect.";
+          message.textContent = "Enter a valid six-digit OTP.";
           return;
         }
-        if (pw.length < 8 || pw !== confirm) {
+
+        try {
+          const result = await apiRequest(
+            "/auth/verify-reset-otp",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                email,
+                otp
+              })
+            }
+          );
+
+          // Save the temporary authorization token
+          sessionStorage.setItem(
+            "auditores.resetToken",
+            result.resetToken
+          );
+
+          sessionStorage.setItem(
+            "auditores.resetStage",
+            "3"
+          );
+
+          location.reload();
+
+        } catch (error) {
+          message.className = "inline-error";
+          message.textContent = error.message;
+        }
+
+        return;
+      }
+
+
+      if (form.id === "resend-otp-form") {
+
+        const email = sessionStorage.getItem(
+          "auditores.resetEmail"
+        );
+
+        const sentAt = Number(
+          sessionStorage.getItem("auditores.resetSentAt") || 0
+        );
+
+        const button = form.querySelector("button");
+
+        // Check if the cooldown is still active
+        if (Date.now() - sentAt < 60000) {
           message.className = "inline-error";
           message.textContent =
-            pw.length < 8
-              ? "Password must be at least 8 characters."
-              : "Passwords do not match.";
+            "Please wait before requesting another OTP.";
+
+          updateOtpResendCountdown();
           return;
         }
-        const target = D.state.users.find(
-          (x) => x.email === sessionStorage.getItem("auditores.resetEmail"),
-        );
-        if (!target) {
+
+        if (!email) {
           message.className = "inline-error";
-          message.textContent = "Account not found. Restart password recovery.";
+          message.textContent =
+            "Your reset session has expired. Start again.";
           return;
         }
-        target.password = pw;
-        D.log(
-          target.name,
-          "Password reset",
-          "Password updated through demo recovery",
-        );
-        D.persist();
-        sessionStorage.setItem("auditores.resetStage", "3");
-        sessionStorage.setItem(
-          "auditores.resetMessage",
-          "Your password was reset successfully.",
-        );
-        location.reload();
+
+        button.disabled = true;
+        button.textContent = "Sending OTP...";
+
+        try {
+
+          await apiRequest("/auth/forgot-password", {
+            method: "POST",
+            body: JSON.stringify({ email })
+          });
+
+          // Start a new 60-second countdown
+          sessionStorage.setItem(
+            "auditores.resetSentAt",
+            Date.now().toString()
+          );
+
+          message.className = "message";
+          message.textContent =
+            "Request received. If eligible, a new OTP will be sent to your Gmail.";
+
+          updateOtpResendCountdown();
+
+        } catch (error) {
+
+          message.className = "inline-error";
+          message.textContent = error.message;
+
+          updateOtpResendCountdown();
+        }
+
         return;
       }
+
+
+
+      if (form.id === "reset-password-form") {
+        const data = new FormData(form);
+
+        const password = String(data.get("password") || "");
+        const confirm = String(data.get("confirm") || "");
+
+        const email =
+          sessionStorage.getItem("auditores.resetEmail");
+
+        const resetToken =
+          sessionStorage.getItem("auditores.resetToken");
+
+        if (password.length < 8) {
+          message.className = "inline-error";
+          message.textContent =
+            "Password must be at least 8 characters.";
+          return;
+        }
+
+        if (password !== confirm) {
+          message.className = "inline-error";
+          message.textContent = "Passwords do not match.";
+          return;
+        }
+
+        if (!email || !resetToken) {
+          message.className = "inline-error";
+          message.textContent =
+            "Your password reset session has expired. Start again.";
+          return;
+        }
+
+        try {
+          const result = await apiRequest(
+            "/auth/reset-password",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                email,
+                resetToken,
+                newPassword: password
+              })
+            }
+          );
+
+          sessionStorage.removeItem("auditores.resetEmail");
+          sessionStorage.removeItem("auditores.resetToken");
+          sessionStorage.removeItem("auditores.resetSentAt");
+
+          sessionStorage.setItem(
+            "auditores.resetStage",
+            "4"
+          );
+
+          sessionStorage.setItem(
+            "auditores.resetMessage",
+            result.message
+          );
+
+          location.reload();
+
+        } catch (error) {
+          message.className = "inline-error";
+          message.textContent = error.message;
+        }
+
+        return;
+      }
+
+
       if (form.id === "reservation-form") {
         const data = new FormData(form),
           date = String(data.get("date")),

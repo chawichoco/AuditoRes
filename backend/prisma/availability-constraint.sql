@@ -1,3 +1,4 @@
+
 -- Run once after `npx prisma migrate dev --name init`.
 -- Requires MySQL 8.0.16+ (enforces CHECK constraints).
 ALTER TABLE `availability`

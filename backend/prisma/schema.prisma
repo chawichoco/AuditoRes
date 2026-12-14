@@ -29,19 +29,21 @@ model Role {
 }
 
 model User {
-  user_id       Int           @id @default(autoincrement())
-  first_name    String        @db.VarChar(100)
-  last_name     String        @db.VarChar(100)
-  email         String        @unique @db.VarChar(150)
-  password      String        @db.VarChar(255)
-  role_id       Int
-  is_active     Boolean       @default(false)
-  account_status String       @default("PENDING") @db.VarChar(20)
-  created_at    DateTime      @default(now()) @db.DateTime(3)
-  role          Role          @relation(fields: [role_id], references: [role_id], onDelete: Restrict)
-  reservations  Reservation[] @relation("ReservationOwner")
-  reviews       Reservation[] @relation("ReservationReviewer")
-  feedbacks     Feedback[]
+  user_id        Int      @id @default(autoincrement())
+  first_name     String   @db.VarChar(100)
+  last_name      String   @db.VarChar(100)
+  email          String   @unique @db.VarChar(150)
+  password       String   @db.VarChar(255)
+  role_id        Int
+  is_active      Boolean  @default(false)
+  account_status String   @default("PENDING") @db.VarChar(20)
+  created_at     DateTime @default(now()) @db.DateTime(3)
+
+  role             Role              @relation(fields: [role_id], references: [role_id], onDelete: Restrict)
+  reservations     Reservation[]     @relation("ReservationOwner")
+  reviews          Reservation[]     @relation("ReservationReviewer")
+  feedbacks        Feedback[]
+  passwordResetOtp PasswordResetOtp?
 
   @@index([role_id])
   @@map("users")
@@ -72,12 +74,12 @@ model Reservation {
 }
 
 model BlockedSchedule {
-  blocked_id    Int            @id @default(autoincrement())
-  block_date    DateTime       @db.Date
-  start_time    String         @db.VarChar(8)
-  end_time      String         @db.VarChar(8)
-  purpose       String         @db.VarChar(255)
-  created_at    DateTime       @default(now()) @db.DateTime(3)
+  blocked_id   Int           @id @default(autoincrement())
+  block_date   DateTime      @db.Date
+  start_time   String        @db.VarChar(8)
+  end_time     String        @db.VarChar(8)
+  purpose      String        @db.VarChar(255)
+  created_at   DateTime      @default(now()) @db.DateTime(3)
   availability Availability?
 
   @@index([block_date])
@@ -93,8 +95,9 @@ model Availability {
   end_time          String             @db.VarChar(8)
   status            AvailabilityStatus
   updated_at        DateTime           @updatedAt @db.DateTime(3)
-  reservation      Reservation?       @relation(fields: [reservation_id], references: [reservation_id], onDelete: Cascade)
-  blocked          BlockedSchedule?   @relation(fields: [blocked_id], references: [blocked_id], onDelete: Cascade)
+
+  reservation Reservation?     @relation(fields: [reservation_id], references: [reservation_id], onDelete: NoAction, onUpdate: NoAction)
+  blocked     BlockedSchedule? @relation(fields: [blocked_id], references: [blocked_id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([availability_date, start_time, end_time])
   @@map("availability")
@@ -112,4 +115,22 @@ model Feedback {
 
   @@index([user_id, created_at])
   @@map("feedback")
+}
+
+model PasswordResetOtp {
+  otp_id                 Int       @id @default(autoincrement())
+  user_id                Int       @unique
+  code_hash              String    @db.VarChar(255)
+  expires_at             DateTime  @db.DateTime(3)
+  attempts               Int       @default(0)
+  verified_at            DateTime? @db.DateTime(3)
+  used_at                DateTime? @db.DateTime(3)
+  reset_token_hash       String?   @db.VarChar(255)
+  reset_token_expires_at DateTime? @db.DateTime(3)
+  created_at             DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@index([expires_at])
+  @@map("password_reset_otps")
 }
