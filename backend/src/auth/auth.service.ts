@@ -213,11 +213,16 @@ async resetPassword(
   const email = String(emailInput || '').trim().toLowerCase();
   const resetToken = String(resetTokenInput || '');
 
-  if (!newPassword || newPassword.length < 8) {
+  
+  const strongPassword =
+    /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\s]).{8,}$/;
+
+  if (!strongPassword.test(newPassword || "")) {
     throw new BadRequestException(
-      'Password must be at least 8 characters.'
+      'Password must contain at least 8 characters, including uppercase, lowercase, a number, and a special character.'
     );
   }
+
 
   const user = await this.prisma.user.findUnique({
     where: { email }

@@ -11,12 +11,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private prisma: PrismaService,
     config: ConfigService,
   ) {
+    const secret = config.get<string>('JWT_SECRET');
+
+    // Require a real JWT secret
+    if (!secret || !secret.trim()) {
+      throw new Error(
+        'JWT_SECRET is missing from environment variables.',
+      );
+    }
+
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey:
-        config.get<string>('JWT_SECRET') ||
-        'dev-only-change-me',
+      secretOrKey: secret,
     });
   }
 
