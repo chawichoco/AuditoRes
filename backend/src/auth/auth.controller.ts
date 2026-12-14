@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, ApiBody, } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import {  Throttle,  ThrottlerGuard } from '@nestjs/throttler';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -46,7 +47,6 @@ forgotPassword(@Body('email') email: string) {
     ttl: 900000
   }
 })
-@Post('verify-reset-otp')
 
 
 @Post('verify-reset-otp')
@@ -81,7 +81,6 @@ verifyResetOtp(
     ttl: 900000
   }
 })
-@Post('reset-password')
 
 
 @Post('reset-password')
@@ -112,6 +111,19 @@ resetPassword(
   return this.service.resetPassword(email, resetToken, newPassword);
 }
 
+  @Patch('change-password')
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'))
+  changePassword(
+    @Req() req: any,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.service.changePassword(
+      req.user.user_id,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+  }
 
-  @Get('me') @ApiBearerAuth() @UseGuards(AuthGuard('jwt')) me(@Req() req: any) { return this.service.me(req.user.user_id); }
+  @Get('me') @ApiBearerAuth() @UseGuards(AuthGuard('jwt'))  me(@Req() req: any) { return this.service.me(req.user.user_id); }
 }

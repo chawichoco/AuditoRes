@@ -296,6 +296,69 @@ async resetPassword(
 
 
 
+async changePassword(
+  userId: number,
+  currentPassword: string,
+  newPassword: string,
+) {
+  // Find the currently logged-in user
+  const user = await this.prisma.user.findUnique({
+    where: { user_id: userId },
+  });
+
+  if (!user) {
+    throw new UnauthorizedException('User not found.');
+  }
+
+  // Verify the current password against the stored hash
+  const isCurrentPasswordValid = await bcrypt.compare(
+    currentPassword,
+    user.password,
+  );
+
+  if (!isCurrentPasswordValid) {
+    throw new UnauthorizedException(
+      'Current password is incorrect.',
+    );
+  }
+
+  // Enforce the same password-strength policy
+  // used by your Gmail password-reset feature
+  const strongPassword =
+    /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\s]).{8,}$/;
+
+  if (!strongPassword.test(newPassword)) {
+    throw new BadRequestException(
+      'Password must contain at least 8 characters, including uppercase, lowercase, a number, and a special character.',
+    );
+  }
+
+  // Prevent reusing the current password
+  if (await bcrypt.compare(newPassword, user.password)) {
+    throw new BadRequestException(
+      'Your new password must be different from your current password.',
+    );
+  }
+
+  // Hash the new password before saving it
+  const hashedPassword = await bcrypt.hash(
+    newPassword,
+    10,
+  );
+
+  // Update the password in MySQL
+  await this.prisma.user.update({
+    where: { user_id: userId },
+    data: {
+      password: hashedPassword,
+    },
+  });
+
+  return {
+    message: 'Password changed successfully.',
+  };
+}
+
 
   async me(id: number) {
     const user = await this.prisma.user.findUnique({ where: { user_id: id }, include: { role: true } });

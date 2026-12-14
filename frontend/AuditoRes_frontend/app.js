@@ -2491,30 +2491,70 @@ if (stage === 3) {
         location.href = userPaths.reservations;
         return;
       }
+      
       if (form.id === "change-password-form") {
-        const data = new FormData(form),
-          pw = String(data.get("next")),
-          confirm = String(data.get("confirm"));
-        if (data.get("current") !== user.password) {
+        const data = new FormData(form);
+
+        const currentPassword = String(
+          data.get("current") || ""
+        );
+
+        const pw = String(data.get("next") || "");
+        const confirm = String(data.get("confirm") || "");
+
+        if (!currentPassword) {
           message.className = "inline-error";
-          message.textContent = "Current password is incorrect.";
+          message.textContent = "Enter your current password.";
           return;
         }
-        if (pw.length < 8 || pw !== confirm) {
+
+        const strongPassword =
+          /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\s]).{8,}$/;
+
+        if (!strongPassword.test(pw)) {
           message.className = "inline-error";
           message.textContent =
-            pw.length < 8
-              ? "New password must be at least 8 characters."
-              : "New passwords do not match.";
+            "Password must contain at least 8 characters, including uppercase, lowercase, a number, and a special character.";
           return;
         }
-        user.password = pw;
-        D.log(user.name, "Password changed", "Password changed in profile");
-        D.persist();
-        message.className = "message";
-        message.textContent = "Password updated successfully.";
-        form.reset();
+
+        if (pw !== confirm) {
+          message.className = "inline-error";
+          message.textContent = "New passwords do not match.";
+          return;
+        }
+
+        try {
+          await apiRequest("/auth/change-password", {
+            method: "PATCH",
+            body: JSON.stringify({
+              currentPassword: currentPassword,
+              newPassword: pw
+            })
+          });
+
+          D.log(
+            user.name,
+            "Password changed",
+            "Password changed in profile"
+          );
+
+          D.persist();
+
+          message.className = "message";
+          message.textContent =
+            "Password updated successfully.";
+
+          form.reset();
+
+        } catch (error) {
+          message.className = "inline-error";
+          message.textContent = error.message;
+        }
+
+        return;
       }
+
     });
   }
   function filterUsers() {
