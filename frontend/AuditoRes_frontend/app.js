@@ -1142,6 +1142,93 @@ function updateOtpResendCountdown() {
   }
 }
 
+
+function updateResetPasswordStrength(password) {
+  const fill = document.getElementById(
+    "reset-strength-fill"
+  );
+
+  const text = document.getElementById(
+    "reset-strength-text"
+  );
+
+  if (!fill || !text) return;
+
+  const checks = [
+    password.length >= 8,
+    /[a-z]/.test(password),
+    /[A-Z]/.test(password),
+    /[0-9]/.test(password),
+    /[^A-Za-z0-9\s]/.test(password)
+  ];
+
+  const score = checks.filter(Boolean).length;
+
+  const labels = [
+    "Not entered",
+    "Very weak",
+    "Weak",
+    "Medium",
+    "Medium",
+    "Strong"
+  ];
+
+  fill.style.width = (score * 20) + "%";
+
+  fill.className = "password-strength-fill";
+
+  if (score <= 2) {
+    fill.classList.add("strength-weak");
+  } else if (score <= 4) {
+    fill.classList.add("strength-medium");
+  } else {
+    fill.classList.add("strength-strong");
+  }
+
+  text.textContent =
+    "Password strength: " + labels[score];
+}
+
+
+document.addEventListener("input", function(event) {
+
+  if (event.target.id === "reset-new-password") {
+    updateResetPasswordStrength(event.target.value);
+  }
+
+});
+
+
+document.addEventListener("click", function(event) {
+
+  const button = event.target.closest(
+    "[data-password-toggle]"
+  );
+
+  if (!button) return;
+
+  const targetId = button.dataset.passwordToggle;
+
+  const passwordInput = document.getElementById(
+    targetId
+  );
+
+  if (!passwordInput) return;
+
+  const isHidden = passwordInput.type === "password";
+
+  passwordInput.type = isHidden ? "text" : "password";
+
+  button.textContent = isHidden ? "Hide" : "Show";
+
+  button.setAttribute(
+    "aria-label",
+    isHidden ? "Hide password" : "Show password"
+  );
+
+});
+
+
   
 function forgotPage() {
   const stage = Number(
@@ -1260,51 +1347,104 @@ if (stage === 2) {
 }
 
 
-  // STAGE 3: Create new password
-  if (stage === 3) {
-    return `
-      <main class="auth-shell forgot-shell">
-        <section class="auth-content">
-          <div class="auth-card">
-            <p class="eyebrow">NEW PASSWORD</p>
-            <h2>Create new password.</h2>
+  
+// STAGE 3: Create new password
+if (stage === 3) {
+  return `
+    <main class="auth-shell forgot-shell">
+      <section class="auth-content">
+        <div class="auth-card">
+          <p class="eyebrow">NEW PASSWORD</p>
+          <h2>Create new password.</h2>
 
-            <p class="muted">
-              Enter your new password below.
-            </p>
+          <p class="muted">
+            Create a strong password to protect your AuditoRes account.
+          </p>
 
-            <form id="reset-password-form" class="form-stack">
-              <label class="field">
-                New password
+          <form id="reset-password-form" class="form-stack">
+
+            <label class="field">
+              New password
+
+              <span class="password-wrap">
                 <input
+                  id="reset-new-password"
                   name="password"
                   type="password"
                   minlength="8"
+                  autocomplete="new-password"
+                  placeholder="Enter new password"
                   required
                 >
-              </label>
 
-              <label class="field">
-                Confirm new password
+                <button
+                  type="button"
+                  data-password-toggle="reset-new-password"
+                >
+                  Show
+                </button>
+              </span>
+            </label>
+
+            <!-- PASSWORD STRENGTH -->
+            <div class="password-strength">
+              <div class="password-strength-track">
+                <div
+                  id="reset-strength-fill"
+                  class="password-strength-fill"
+                ></div>
+              </div>
+
+              <p
+                id="reset-strength-text"
+                class="muted"
+                aria-live="polite"
+              >
+                Password strength: Not entered
+              </p>
+
+              <small class="muted">
+                Use at least 8 characters, uppercase and lowercase
+                letters, a number, and a special character.
+              </small>
+            </div>
+
+            <label class="field">
+              Confirm new password
+
+              <span class="password-wrap">
                 <input
+                  id="reset-confirm-password"
                   name="confirm"
                   type="password"
                   minlength="8"
+                  autocomplete="new-password"
+                  placeholder="Confirm new password"
                   required
                 >
-              </label>
 
-              <p class="form-message"></p>
+                <button
+                  type="button"
+                  data-password-toggle="reset-confirm-password"
+                >
+                  Show
+                </button>
+              </span>
+            </label>
 
-              <button class="primary-button">
-                Reset password →
-              </button>
-            </form>
-          </div>
-        </section>
-      </main>
-    `;
-  }
+            <p class="form-message"></p>
+
+            <button class="primary-button">
+              Reset password →
+            </button>
+
+          </form>
+        </div>
+      </section>
+    </main>
+  `;
+}
+
 
   // STAGE 4: Success
   return `

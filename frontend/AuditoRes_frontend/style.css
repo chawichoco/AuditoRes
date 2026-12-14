@@ -1628,3 +1628,68 @@ p {
 
 /* Account application management */
 .table-wrap{width:100%;overflow-x:auto}.data-table{width:100%;border-collapse:collapse;min-width:760px;background:#fff}.data-table th,.data-table td{text-align:left;padding:14px 12px;border-bottom:1px solid #e8edf1;vertical-align:middle}.data-table th{font-size:.76rem;text-transform:uppercase;letter-spacing:.04em;color:#718096;background:#f7fafc}.data-table td{font-size:.9rem}.row-between{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.section-stack{margin-top:18px}.data-table .primary-button,.data-table .danger-button{padding:8px 12px;font-size:.82rem;white-space:nowrap}
+
+
+/* PASSWORD STRENGTH INDICATOR */
+
+.password-strength {
+  margin-top: -8px;
+  margin-bottom: 8px;
+}
+
+.password-strength-track {
+  width: 100%;
+  height: 8px;
+  background: #e5e7eb;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.password-strength-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 20px;
+  transition: width 0.3s ease, background 0.3s ease;
+}
+
+.strength-weak {
+  background: #dc2626;
+}
+
+.strength-medium {
+  background: #d97706;
+}
+
+.strength-strong {
+  background: #16a34a;
+}
+
+.password-strength p {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+/* PASSWORD VISIBILITY BUTTON */
+
+.password-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-wrap input {
+  flex: 1;
+  min-width: 0;
+}
+
+.password-wrap button {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  padding: 8px;
+}
+
+.password-wrap button:hover {
+  opacity: 0.7;
+}
