@@ -43,6 +43,33 @@
     return match ? match[1] + ":" + match[2] : "";
   }
 
+
+  function formatReservationTime(timeValue) {
+    if (!timeValue) return "—";
+
+    const [hours, minutes] = String(timeValue)
+      .split(":")
+      .map(Number);
+
+    if (
+      !Number.isInteger(hours) ||
+      !Number.isInteger(minutes) ||
+      hours < 0 || hours > 23 ||
+      minutes < 0 || minutes > 59
+    ) {
+      return "—";
+    }
+
+    const date = new Date(2000, 0, 1, hours, minutes);
+
+    return date.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    });
+  }
+
+
   function normalizeApiStatus(value) {
     const status = String(value || "").toUpperCase();
     const known = {
