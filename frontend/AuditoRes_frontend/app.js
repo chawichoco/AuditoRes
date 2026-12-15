@@ -35,6 +35,85 @@
     D.persist();
     return localUser;
   }
+
+  // Convert API reservation records into the view model used by the existing UI.
+  // The API/database remains the source of truth; this is only an in-memory adapter.
+  function normalizeApiTime(value) {
+    const match = String(value || "").match(/(\\d{2}):(\\d{2})/);
+    return match ? match[1] + ":" + match[2] : "";
+  }
+
+  function normalizeApiStatus(value) {
+    const status = String(value || "").toUpperCase();
+    const known = {
+      PENDING: "Pending",
+      APPROVED: "Approved",
+      REJECTED: "Rejected",
+      CANCELLED: "Cancelled",
+      CANCELED: "Cancelled",
+      COMPLETED: "Completed"
+    };
+    return known[status] || (status ? status.charAt(0) + status.slice(1).toLowerCase() : "Pending");
+  }
+
+  function upsertApiReservationUser(person) {
+    if (!person || person.user_id == null) return null;
+    const id = "api-" + person.user_id;
+    const existing = D.state.users.find(item => item.id === id);
+    const roleName = person.role && person.role.role_name
+      ? person.role.role_name
+      : (typeof person.role === "string" ? person.role : "");
+    const normalizedRole = String(roleName || "").toLowerCase();
+    const displayRole = normalizedRole === "admin"
+      ? "Admin"
+      : (["staff", "instructor", "organization"].includes(normalizedRole)
+          ? normalizedRole.charAt(0).toUpperCase() + normalizedRole.slice(1)
+          : ((existing && existing.role && existing.role !== "User") ? existing.role : "Staff"));
+    const localUser = {
+      ...(existing || {}),
+      id,
+      name: [person.first_name, person.last_name].filter(Boolean).join(" ") || (existing && existing.name) || "AuditoRes user",
+      email: person.email || (existing && existing.email) || "",
+      role: displayRole,
+      isAdmin: normalizedRole === "admin",
+      accountStatus: (existing && existing.accountStatus) || "Active",
+      createdAt: person.created_at || (existing && existing.createdAt) || new Date().toISOString()
+    };
+    if (existing) Object.assign(existing, localUser);
+    else D.state.users.push(localUser);
+    return localUser;
+  }
+
+  function normalizeApiReservation(row) {
+    const owner = upsertApiReservationUser(row.user);
+    const rawDate = row.reservation_date || row.date || "";
+    return {
+      id: String(row.reservation_id != null ? row.reservation_id : row.id),
+      userId: owner ? owner.id : "api-" + (row.user_id != null ? row.user_id : ""),
+      eventName: row.event_name || row.eventName || "",
+      date: String(rawDate).slice(0, 10),
+      startTime: normalizeApiTime(row.start_time || row.startTime),
+      endTime: normalizeApiTime(row.end_time || row.endTime),
+      purpose: row.reason || row.purpose || "",
+      status: normalizeApiStatus(row.status),
+      submittedAt: row.created_at || row.submitted_at || row.submittedAt || new Date().toISOString(),
+      rejectionReason: row.rejection_reason || row.rejectionReason || "",
+      cancelledAt: row.cancelled_at || row.cancelledAt || null,
+      role: row.requester_role || row.role || "",
+      organization: row.organization || "",
+      newForAdmin: false
+    };
+  }
+
+  async function loadReservationsFromApi() {
+    const endpoint = isAdminPage ? "/reservations" : "/reservations/mine";
+    const rows = await apiRequest(endpoint);
+    if (!Array.isArray(rows)) {
+      throw new Error("The reservations endpoint returned an unexpected response.");
+    }
+    D.state.reservations = rows.map(normalizeApiReservation);
+    return D.state.reservations;
+  }
   async function loadAdminApplications() {
     const host = $("#app-content");
     if (!host) return;
@@ -842,7 +921,7 @@
         .join("") +
       "</select></label></div>" +
       '<label class="field">Purpose<textarea name="purpose" required minlength="10" maxlength="500"></textarea></label><p class="form-message"></p><button class="primary-button">Send request →</button></form></section>' +
-      '<button class="secondary-button" data-action="simulate-race" style="margin-top:12px">Dev: simulate two near-simultaneous submissions</button><p class="muted" style="font-size:var(--text-xs)">Demonstrates that the first saved overlapping request wins.</p></div>' +
+      '</div>' +
       '<aside class="notice warning-panel"><h2>Take note!</h2><p>Please review the cancellation warnings:</p>' +
       cancellationWarningsMarkup() +
       "</aside></div>"
@@ -1490,7 +1569,7 @@ if (stage === 3) {
         String(seconds).padStart(2, "0");
     });
   }
-  function setup() {
+  async function setup() {
     if (
       currentPage === "login" &&
       sessionStorage.getItem("auditores.resetStage") === "4"
@@ -1508,7 +1587,29 @@ if (stage === 3) {
         location.replace("login.html");
         return;
       }
+
+      // Fetch shared reservation data before rendering any authenticated page.
+      // Do not silently show this browser's old demo/localStorage reservations.
+      let reservationLoadError = "";
+      try {
+        await loadReservationsFromApi();
+      } catch (error) {
+        console.error("Could not load reservations from the API.", error);
+        D.state.reservations = [];
+        reservationLoadError = error.message || "Unable to load reservations.";
+      }
+
       mount(isAdminPage ? adminPage() : userPage());
+
+      if (reservationLoadError) {
+        $("#app-content").insertAdjacentHTML(
+          "afterbegin",
+          '<p class="inline-error" role="alert">Could not load reservations from the server: ' +
+            esc(reservationLoadError) +
+            '. Please refresh or sign in again.</p>'
+        );
+      }
+
       if (currentPage === "admin-applications") loadAdminApplications();
     } else {
       document.body.replaceChildren();
@@ -1953,23 +2054,16 @@ if (stage === 3) {
         return;
       }
       if (action === "confirm-approve") {
-        const r = D.state.reservations.find((x) => x.id === target.dataset.id);
-        if (!r) return;
-        D.state.reservations
-          .filter(
-            (x) =>
-              x.id !== r.id &&
-              x.date === r.date &&
-              x.status === "Pending" &&
-              r.startTime < x.endTime &&
-              r.endTime > x.startTime,
-          )
-          .forEach((x) => (x.conflicting = true));
-        r.status = "Approved";
-        D.log(user.name, "Reservation approved", r.eventName);
-        D.persist();
-        closeModal();
-        location.reload();
+        const id = target.dataset.id;
+        try {
+          await apiRequest("/reservations/" + encodeURIComponent(id) + "/approve", {
+            method: "PATCH"
+          });
+          closeModal();
+          location.reload();
+        } catch (error) {
+          toast("Could not approve reservation: " + error.message);
+        }
         return;
       }
       if (action === "confirm-reject") {
@@ -1983,13 +2077,17 @@ if (stage === 3) {
             " characters.";
           return;
         }
-        const r = D.state.reservations.find((x) => x.id === target.dataset.id);
-        r.status = "Rejected";
-        r.rejectionReason = reason;
-        D.log(user.name, "Reservation rejected", r.eventName + " · " + reason);
-        D.persist();
-        closeModal();
-        location.reload();
+        try {
+          await apiRequest("/reservations/" + encodeURIComponent(target.dataset.id) + "/reject", {
+            method: "PATCH",
+            body: JSON.stringify({ rejection_reason: reason })
+          });
+          closeModal();
+          location.reload();
+        } catch (error) {
+          msg.className = "inline-error";
+          msg.textContent = "Could not reject reservation: " + error.message;
+        }
         return;
       }
       if (action === "confirm-cancel") {
@@ -2003,12 +2101,17 @@ if (stage === 3) {
           toast("The cancellation window has ended.");
           return;
         }
-        r.status = "Cancelled";
-        r.cancelledAt = new Date().toISOString();
-        D.log(user.name, "Reservation cancelled", r.eventName);
-        D.persist();
-        closeModal();
-        location.reload();
+        try {
+          await apiRequest("/reservations/" + encodeURIComponent(target.dataset.id) + "/cancel", {
+            method: "PATCH",
+            body: JSON.stringify({ cancellation_reason: "Cancelled by requester" })
+          });
+          closeModal();
+          location.reload();
+        } catch (error) {
+          closeModal();
+          toast("Could not cancel reservation: " + error.message);
+        }
         return;
       }
       if (action === "confirm-restriction") {
@@ -2527,24 +2630,23 @@ if (stage === 3) {
             ").";
           return;
         }
-        const result = D.saveReservation({
-          userId: user.id,
-          eventName: String(data.get("eventName")).trim(),
-          date,
-          startTime: start,
-          endTime: end,
-          purpose: String(data.get("purpose")).trim(),
-          role,
-          organization: role === "Organization" ? org.trim() : "",
-        });
-        if (!result.ok) {
+        try {
+          await apiRequest("/reservations", {
+            method: "POST",
+            body: JSON.stringify({
+              event_name: String(data.get("eventName") || "").trim(),
+              reason: String(data.get("purpose") || "").trim(),
+              reservation_date: date,
+              start_time: start,
+              end_time: end
+            })
+          });
+
+          location.href = userPaths.reservations;
+        } catch (error) {
           message.className = "inline-error";
-          message.textContent = result.blocked
-            ? "This date was just blocked by the administrator. Please pick another date."
-            : "This slot was just taken, please pick another time.";
-          return;
+          message.textContent = error.message || "Could not submit your reservation. Please try again.";
         }
-        location.href = userPaths.reservations;
         return;
       }
       
