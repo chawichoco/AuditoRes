@@ -82,8 +82,14 @@ AuditoRes Support Team
         `,
       });
 
-    } catch (error) {
-      console.error('Gmail delivery failed.');
+        } catch (error: any) {
+      console.error('GMAIL SMTP ERROR:', {
+        message: error?.message,
+        code: error?.code,
+        command: error?.command,
+        responseCode: error?.responseCode,
+        response: error?.response,
+      });
 
       throw new InternalServerErrorException(
         'Unable to send OTP email. Please try again later.',

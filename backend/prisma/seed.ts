@@ -3,14 +3,26 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import * as bcrypt from 'bcryptjs';
 
 function createAdapter() {
-  const url = new URL(process.env.DATABASE_URL || 'mysql://root:password@localhost:3306/auditores');
+  const databaseUrl = process.env.DATABASE_URL;
+
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL is missing.");
+  }
+
+  const url = new URL(databaseUrl);
+
   return new PrismaMariaDb({
     host: url.hostname,
     port: Number(url.port || 3306),
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
-    database: url.pathname.replace(/^\//, ''),
+    database: decodeURIComponent(
+      url.pathname.replace(/^\//, "")
+    ),
+
     connectionLimit: 5,
+    connectTimeout: 15000,
+    acquireTimeout: 30000,
   });
 }
 const prisma = new PrismaClient({ adapter: createAdapter() });
@@ -35,4 +47,19 @@ async function main() {
   });
   console.log(`Seeded roles and admin account: ${email}`);
 }
-main().catch(e => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());
+main()
+  .catch((e) => {
+    console.error("SEED ERROR:", e);
+    console.error(
+      "ADAPTER ERROR:",
+      JSON.stringify(
+        e?.meta?.driverAdapterError,
+        null,
+        2
+      )
+    );
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
