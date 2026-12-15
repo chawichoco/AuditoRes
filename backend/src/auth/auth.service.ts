@@ -122,7 +122,7 @@ export class AuthService {
 
       throw error;
     }
-
+  }
 
 async verifyPasswordResetOtp(
   emailInput: string,
