@@ -1001,108 +1001,108 @@
       </main>
     `;
   }
-  function registerPage() {
-    return `
-      <main class="auth-shell register-shell">
-        <section class="auth-content">
-          <div class="auth-card">
-            <p class="eyebrow">NEW ACCOUNT</p>
-            <h2>Create account</h2>
-            <form id="register-form" class="form-stack" novalidate>
-              <label class="field">
-                Full name
-                <input
-                  name="name"
-                  required
-                  minlength="2"
-                  autocomplete="name"
-                />
-              </label>
-              <label class="field">
-                Gmail address
-                <input
-                  name="email"
-                  type="email"
-                  required
-                  placeholder="you@gmail.com"
-                  autocomplete="email"
-                />
-              </label>
-              <div class="field-row">
-                <label class="field">
-                  Password
-                  <span class="password-wrap">
-                    <input
-                      name="password"
-                      type="password"
-                      required
-                      minlength="8"
-                      autocomplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      data-action="toggle-password"
-                      data-label-hidden="Show"
-                      data-label-visible="Hide"
-                      data-aria-hidden="Show password"
-                      data-aria-visible="Hide password"
-                      aria-label="Show password"
-                    >
-                      Show
-                    </button>
-                  </span>
-                </label>
-                <label class="field">
-                  Confirm password
-                  <span class="password-wrap">
-                    <input
-                      name="confirm"
-                      type="password"
-                      required
-                      autocomplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      data-action="toggle-password"
-                      data-label-hidden="Show"
-                      data-label-visible="Hide"
-                      data-aria-hidden="Show confirmation password"
-                      data-aria-visible="Hide confirmation password"
-                      aria-label="Show confirmation password"
-                    >
-                      Show
-                    </button>
-                  </span>
-                </label>
-              </div>
-              <label class="field">
-                Role
-                <select name="role" id="register-role">
-                  <option>Staff</option>
-                  <option>Instructor</option>
-                  <option>Organization</option>
-                </select>
-              </label>
-              <label class="field org-field" hidden>
-                Organization name
-                <input name="organization" />
-              </label>
-              <label class="terms-field">
-                <input type="checkbox" name="terms" required />
-                <span>I agree to the terms and reservation guidelines.</span>
-              </label>
-              <p class="form-message"></p>
-              <button class="primary-button">Create account →</button>
-            </form>
-            <div class="auth-links">
-              <a href="login.html">Back to login</a>
-            </div>
-          </div>
-        </section>
-      </main>
-    `;
-  }
+  
+function registerPage() {
+  return `
+    <main class="auth-shell register-shell">
+      <section class="auth-content">
+        <div class="auth-card">
+          <p class="eyebrow">NEW ACCOUNT</p>
+          <h2>Create account</h2>
 
+          <form id="register-form" class="form-stack" novalidate>
+            <label class="field">
+              Full name
+              <input
+                name="name"
+                required
+                minlength="2"
+                autocomplete="name"
+              />
+            </label>
+
+            <label class="field">
+              Gmail address
+              <input
+                name="email"
+                type="email"
+                required
+                placeholder="you@gmail.com"
+                autocomplete="email"
+              />
+            </label>
+
+            <div class="field-row">
+              <label class="field">
+                Password
+                <span class="password-wrap">
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    minlength="8"
+                    autocomplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    data-action="toggle-password"
+                    data-label-hidden="Show"
+                    data-label-visible="Hide"
+                    data-aria-hidden="Show password"
+                    data-aria-visible="Hide password"
+                    aria-label="Show password"
+                  >
+                    Show
+                  </button>
+                </span>
+              </label>
+
+              <label class="field">
+                Confirm password
+                <span class="password-wrap">
+                  <input
+                    name="confirm"
+                    type="password"
+                    required
+                    autocomplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    data-action="toggle-password"
+                    data-label-hidden="Show"
+                    data-label-visible="Hide"
+                    data-aria-hidden="Show confirmation password"
+                    data-aria-visible="Hide confirmation password"
+                    aria-label="Show confirmation password"
+                  >
+                    Show
+                  </button>
+                </span>
+              </label>
+            </div>
+
+            <label class="terms-field">
+              <input type="checkbox" name="terms" required />
+              <span>
+                I agree to the terms and reservation guidelines.
+              </span>
+            </label>
+
+            <p class="form-message"></p>
+
+            <button class="primary-button">
+              Create account →
+            </button>
+          </form>
+
+          <div class="auth-links">
+            <a href="login.html">Back to login</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  `;
+}
 
 let otpResendTimer = null;
 
@@ -2059,33 +2059,46 @@ if (stage === 3) {
       handleAction(action, target);
     });
     document.addEventListener("change", (event) => {
+
+      // Keep the role selection for reservation requests.
       if (event.target.id === "booking-role") {
         const field = $(".org-field");
+
         field.hidden = event.target.value !== "Organization";
+
         $("#booking-org").required = !field.hidden;
       }
-      if (event.target.id === "register-role") {
-        const field = $(".org-field");
-        field.hidden = event.target.value !== "Organization";
-        $("input[name=organization]").required = !field.hidden;
-      }
+
       if (event.target.name === "accountType") {
         $("#login-form input[name=email]").placeholder =
           event.target.value === "admin"
             ? "admin@auditores.test"
             : "you@gmail.com";
       }
-      if (event.target.id === "start-time") updateTimeOptions();
+
+      if (event.target.id === "start-time") {
+        updateTimeOptions();
+      }
+
       if (
         ["reservation-filter", "from-date", "to-date"].includes(event.target.id)
-      )
+      ) {
         filterMyReservations();
+      }
+
       if (
         ["admin-status", "admin-user", "admin-date"].includes(event.target.id)
-      )
+      ) {
         filterAdminReservations();
-      if (event.target.id === "log-action") filterLogs();
-      if (["feedback-rating", "feedback-sort"].includes(event.target.id)) filterFeedback();
+      }
+
+      if (event.target.id === "log-action") {
+        filterLogs();
+      }
+
+      if (["feedback-rating", "feedback-sort"].includes(event.target.id)) {
+        filterFeedback();
+      }
     });
     document.addEventListener("input", (event) => {
       if (event.target.id === "reservation-search") filterMyReservations();
@@ -2144,36 +2157,39 @@ if (stage === 3) {
         }
         return;
       }
+      
       if (form.id === "register-form") {
-        const data = new FormData(form),
-          email = String(data.get("email") || "").trim(),
-          password = String(data.get("password") || ""),
-          confirm = String(data.get("confirm") || ""),
-          role = String(data.get("role")),
-          organization = String(data.get("organization") || "");
+        const data = new FormData(form);
+
+        const email = String(data.get("email") || "").trim();
+        const password = String(data.get("password") || "");
+        const confirm = String(data.get("confirm") || "");
+
         let error = "";
-        if (!/^[^\s@]+@gmail\.com$/i.test(email))
+
+        if (!/^[^\s@]+@gmail\.com$/i.test(email)) {
           error = "Use a valid Gmail address.";
-        else if (password.length < 8)
+        } else if (password.length < 8) {
           error = "Password must be at least 8 characters.";
-        else if (password !== confirm) error = "Passwords do not match.";
-        else if (role === "Organization" && !organization.trim())
-          error = "Organization name is required.";
-        else if (!data.get("terms"))
+        } else if (password !== confirm) {
+          error = "Passwords do not match.";
+        } else if (!data.get("terms")) {
           error = "Please accept the terms to continue.";
+        }
+
         if (error) {
           message.className = "inline-error";
           message.textContent = error;
           return;
         }
-        
-        const fullName = String(data.get("name") || "").trim();
 
+        const fullName = String(data.get("name") || "").trim();
         const nameParts = fullName.split(/\s+/).filter(Boolean);
 
         if (nameParts.length < 2) {
           message.className = "inline-error";
-          message.textContent = "Please enter both your first name and last name.";
+          message.textContent =
+            "Please enter both your first name and last name.";
           return;
         }
 
@@ -2181,53 +2197,30 @@ if (stage === 3) {
         const last_name = nameParts.join(" ");
 
         try {
-          await apiRequest("/auth/register", { method: "POST", body: JSON.stringify({ first_name, last_name, email, password }) });
-          location.href = "login.html?message=" + encodeURIComponent("Account application submitted. You can sign in after an administrator approves it.");
+          await apiRequest("/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+              first_name,
+              last_name,
+              email,
+              password
+            })
+          });
+
+          location.href =
+            "login.html?message=" +
+            encodeURIComponent(
+              "Account application submitted. You can sign in after an administrator approves it."
+            );
+
         } catch (apiError) {
           message.className = "inline-error";
           message.textContent = apiError.message;
         }
-        return;
-      }
-      
-      if (form.id === "forgot-email-form") {
-        const email = String(
-          new FormData(form).get("email") || ""
-        ).trim().toLowerCase();
-
-        if (!/^[^\s@]+@gmail\.com$/i.test(email)) {
-          message.className = "inline-error";
-          message.textContent = "Enter a valid Gmail address.";
-          return;
-        }
-
-        try {
-          await apiRequest("/auth/forgot-password", {
-            method: "POST",
-            body: JSON.stringify({ email })
-          });
-
-          sessionStorage.setItem("auditores.resetEmail", email);
-
-          sessionStorage.setItem(
-            "auditores.resetSentAt",
-            Date.now().toString()
-          );
-
-          sessionStorage.setItem(
-            "auditores.resetStage",
-            "2"
-          );
-
-          location.reload();
-
-        } catch (error) {
-          message.className = "inline-error";
-          message.textContent = error.message;
-        }
 
         return;
       }
+
 
       
       if (form.id === "reset-code-form") {
