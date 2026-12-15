@@ -108,19 +108,20 @@ export class AuthService {
     });
 
     // Send OTP to the user's registered Gmail
-    try {
+        try {
       await this.mail.sendOtp(user.email, otp);
     } catch (error) {
-      // Remove the unusable OTP if email delivery fails
       await this.prisma.passwordResetOtp.deleteMany({
         where: { user_id: user.user_id },
       });
 
-      console.error('Password reset email delivery failed.');
-    }
+      console.error(
+        'Password reset email delivery failed:',
+        error instanceof Error ? error.message : error,
+      );
 
-    return response;
-  }
+      throw error;
+    }
 
 
 async verifyPasswordResetOtp(
