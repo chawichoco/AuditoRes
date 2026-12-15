@@ -4,47 +4,53 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 
-import * as nodemailer from 'nodemailer';
+import { google } from 'googleapis';
 
 @Injectable()
 export class MailService {
-  private transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
 
-    auth: {
-      type: 'OAuth2',
-      user: process.env.MAIL_USER,
-      clientId: process.env.GOOGLE_CLIENT_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      refreshToken: process.env.GOOGLE_REFRESH_TOKEN,
-    },
-  });
+  private createGmailClient() {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
+
+    if (!clientId || !clientSecret || !refreshToken) {
+      throw new InternalServerErrorException(
+        'Google Gmail API configuration is missing.',
+      );
+    }
+
+    const oauth2Client = new google.auth.OAuth2(
+      clientId,
+      clientSecret,
+    );
+
+    oauth2Client.setCredentials({
+      refresh_token: refreshToken,
+    });
+
+    return google.gmail({
+      version: 'v1',
+      auth: oauth2Client,
+    });
+  }
 
   async sendOtp(email: string, otp: string): Promise<void> {
-    const sender =
-      process.env.MAIL_FROM || process.env.MAIL_USER;
+    const sender = process.env.MAIL_USER;
 
-    if (
-      !process.env.MAIL_USER ||
-      !process.env.GOOGLE_CLIENT_ID ||
-      !process.env.GOOGLE_CLIENT_SECRET ||
-      !process.env.GOOGLE_REFRESH_TOKEN
-    ) {
+    if (!sender) {
       throw new InternalServerErrorException(
-        'Email configuration is missing.',
+        'MAIL_USER configuration is missing.',
       );
     }
 
     try {
-      const info = await this.transporter.sendMail({
-        from: sender,
-        to: email,
+      const gmail = this.createGmailClient();
 
-        subject: 'AuditoRes - Password Reset Verification Code',
+      const subject =
+        'AuditoRes - Password Reset Verification Code';
 
-        text: `
+      const text = `
 Hello!
 
 You requested to reset your AuditoRes password.
@@ -56,61 +62,85 @@ This code expires in 5 minutes.
 If you did not request this, please ignore this email.
 
 AuditoRes Support Team
-        `,
+      `;
 
-        html: `
-          <div style="font-family: Arial; padding: 20px;">
-            <h2>AuditoRes Password Recovery</h2>
+      const html = `
+        <div style="font-family: Arial; padding: 20px;">
+          <h2>AuditoRes Password Recovery</h2>
 
-            <p>
-              Hello! You requested to reset your
-              AuditoRes account password.
-            </p>
+          <p>
+            Hello! You requested to reset your
+            AuditoRes account password.
+          </p>
 
-            <h1 style="letter-spacing: 8px; color: #2563eb;">
-              ${otp}
-            </h1>
+          <h1 style="letter-spacing: 8px; color: #2563eb;">
+            ${otp}
+          </h1>
 
-            <p>
-              Your verification code expires in
-              <strong>5 minutes</strong>.
-            </p>
+          <p>
+            Your verification code expires in
+            <strong>5 minutes</strong>.
+          </p>
 
-            <p>
-              If you did not request this,
-              please ignore this email.
-            </p>
+          <p>
+            If you did not request this,
+            please ignore this email.
+          </p>
 
-            <hr />
+          <hr />
 
-            <small>AuditoRes Support Team</small>
-          </div>
-        `,
+          <small>AuditoRes Support Team</small>
+        </div>
+      `;
+
+      const boundary = 'auditores_email_boundary';
+
+      const message = [
+        `From: AuditoRes Support <${sender}>`,
+        `To: ${email}`,
+        `Subject: ${subject}`,
+        'MIME-Version: 1.0',
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        '',
+        `--${boundary}`,
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 7bit',
+        '',
+        text,
+        `--${boundary}`,
+        'Content-Type: text/html; charset=UTF-8',
+        'Content-Transfer-Encoding: 7bit',
+        '',
+        html,
+        `--${boundary}--`,
+      ].join('\r\n');
+
+      const raw = Buffer
+        .from(message, 'utf8')
+        .toString('base64')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+
+      const response = await gmail.users.messages.send({
+        userId: 'me',
+        requestBody: {
+          raw,
+        },
       });
 
-      console.log('OTP EMAIL DELIVERY RESULT:', {
-        acceptedCount: info.accepted.length,
-        rejectedCount: info.rejected.length,
-        response: info.response,
-        messageId: info.messageId,
+      console.log('GMAIL API EMAIL SENT SUCCESSFULLY:', {
+        messageId: response.data.id,
+        threadId: response.data.threadId,
       });
-
-      if (
-        info.rejected.length > 0 ||
-        info.accepted.length === 0
-      ) {
-        throw new Error(
-          'SMTP did not accept the recipient.',
-        );
-      }
 
     } catch (error: any) {
-      console.error('GMAIL OAUTH2 SMTP ERROR:', {
-        message: error?.message,
+      console.error('GMAIL API EMAIL ERROR:', {
+        message:
+          error?.response?.data?.error?.message ||
+          error?.message,
         code: error?.code,
-        command: error?.command,
-        responseCode: error?.responseCode,
-        response: error?.response,
+        status: error?.response?.status,
       });
 
       throw new InternalServerErrorException(
