@@ -1,13 +1,13 @@
-
 import {
   Injectable,
   InternalServerErrorException,
+  OnModuleInit,
 } from '@nestjs/common';
 
 import * as nodemailer from 'nodemailer';
 
 @Injectable()
-export class MailService {
+export class MailService implements OnModuleInit {
   private transporter = nodemailer.createTransport({
     host: process.env.MAIL_HOST || 'smtp.gmail.com',
 
@@ -20,6 +20,20 @@ export class MailService {
       pass: process.env.MAIL_PASSWORD?.replace(/\s/g, ''),
     },
   });
+
+  async onModuleInit() {
+  try {
+    await this.transporter.verify();
+
+    console.log('GMAIL SMTP CONNECTION SUCCESSFUL');
+  } catch (error: any) {
+    console.error('GMAIL SMTP CONNECTION FAILED:', {
+      message: error?.message,
+      code: error?.code,
+      responseCode: error?.responseCode,
+    });
+  }
+}
 
   
 async sendOtp(email: string, otp: string) {
