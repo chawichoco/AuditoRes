@@ -2,7 +2,7 @@
   "use strict";
   const D = window.AuditoData;
   const CONFIG = D.CONFIG;
-  const API_BASE = "http://localhost:3000/api";
+  const API_BASE = "https://auditores-production.up.railway.app/api";
   const API_TOKEN_KEY = "auditores.api-token";
   async function apiRequest(path, options) {
     const token = localStorage.getItem(API_TOKEN_KEY);
