@@ -1268,7 +1268,7 @@ function forgotPage() {
 
               <p class="form-message"></p>
 
-              <button class="primary-button">
+              <button type="submit" class="primary-button">
                 Send OTP →
               </button>
             </form>
@@ -2216,6 +2216,69 @@ if (stage === 3) {
         } catch (apiError) {
           message.className = "inline-error";
           message.textContent = apiError.message;
+        }
+
+        return;
+      }
+
+
+      if (form.id === "forgot-email-form") {
+        const data = new FormData(form);
+
+        const email = String(
+          data.get("email") || ""
+        ).trim().toLowerCase();
+
+        const button = form.querySelector(
+          'button[type="submit"]'
+        );
+
+        if (!/^[^\s@]+@gmail\.com$/i.test(email)) {
+          message.className = "inline-error";
+          message.textContent = "Enter a valid Gmail address.";
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = "Sending OTP...";
+
+        try {
+          await apiRequest("/auth/forgot-password", {
+            method: "POST",
+            body: JSON.stringify({ email })
+          });
+
+          sessionStorage.setItem(
+            "auditores.resetEmail",
+            email
+          );
+
+          sessionStorage.setItem(
+            "auditores.resetStage",
+            "2"
+          );
+
+          sessionStorage.setItem(
+            "auditores.resetSentAt",
+            Date.now().toString()
+          );
+
+          sessionStorage.removeItem(
+            "auditores.resetToken"
+          );
+
+          sessionStorage.removeItem(
+            "auditores.resetMessage"
+          );
+
+          location.reload();
+
+        } catch (error) {
+          message.className = "inline-error";
+          message.textContent = error.message;
+
+          button.disabled = false;
+          button.textContent = "Send OTP →";
         }
 
         return;
