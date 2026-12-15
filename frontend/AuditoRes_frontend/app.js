@@ -38,10 +38,12 @@
 
   // Convert API reservation records into the view model used by the existing UI.
   // The API/database remains the source of truth; this is only an in-memory adapter.
+  
   function normalizeApiTime(value) {
-    const match = String(value || "").match(/(\\d{2}):(\\d{2})/);
+    const match = String(value || "").match(/(\d{2}):(\d{2})/);
     return match ? match[1] + ":" + match[2] : "";
   }
+
 
 
   function formatReservationTime(timeValue) {
@@ -186,12 +188,26 @@
           options || { year: "numeric", month: "short", day: "numeric" },
         )
       : "";
+  
   const fmtTime = (value) => {
-    const parts = value.split(":");
-    const date = new Date();
-    date.setHours(Number(parts[0]), Number(parts[1]), 0, 0);
-    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const match = String(value || "").match(/^(\d{1,2}):(\d{2})/);
+
+    if (!match) return "—";
+
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+
+    if (hours > 23 || minutes > 59) return "—";
+
+    const date = new Date(2000, 0, 1, hours, minutes);
+
+    return date.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    });
   };
+
   const isoDay = (date) =>
     date.getFullYear() +
     "-" +
