@@ -108,7 +108,8 @@ export class AuthService {
     });
 
     // Send OTP to the user's registered Gmail
-        try {
+            // Send OTP to the user's registered Gmail
+    try {
       await this.mail.sendOtp(user.email, otp);
     } catch (error) {
       await this.prisma.passwordResetOtp.deleteMany({
