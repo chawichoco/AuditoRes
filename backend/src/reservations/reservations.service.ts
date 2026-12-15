@@ -22,13 +22,42 @@ export class ReservationsService {
     if (actor.role !== 'admin' && r.user_id !== actor.user_id) throw new ForbiddenException('You may only access your own reservation.');
     return r;
   }
+  
   async create(dto: CreateReservationDto, actor: any) {
     const date = parseFutureDate(dto.reservation_date);
     const times = validateTimes(dto.start_time, dto.end_time);
-    const result = await this.prisma.reservation.create({ data: { user_id: actor.user_id, event_name: dto.event_name.trim(), reason: dto.reason?.trim(), reservation_date: date, start_time: times.start, end_time: times.end }, include });
-    // Pending requests intentionally do not occupy availability. Conflicts are checked again at approval.
+
+    const organization =
+      dto.requester_role === 'Organization'
+        ? dto.organization?.trim()
+        : null;
+
+    if (
+      dto.requester_role === 'Organization' &&
+      !organization
+    ) {
+      throw new BadRequestException(
+        'Organization name is required.',
+      );
+    }
+
+    const result = await this.prisma.reservation.create({
+      data: {
+        user_id: actor.user_id,
+        event_name: dto.event_name.trim(),
+        reason: dto.reason?.trim(),
+        requester_role: dto.requester_role,
+        organization,
+        reservation_date: date,
+        start_time: times.start,
+        end_time: times.end,
+      },
+      include,
+    });
+
     return this.output(result);
   }
+
   async mine(actor: any) { return this.output(await this.prisma.reservation.findMany({ where: { user_id: actor.user_id }, include, orderBy: [{ reservation_date: 'desc' }, { created_at: 'desc' }] })); }
   async list(status?: string) {
     let where: any = {};

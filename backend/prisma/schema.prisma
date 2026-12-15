@@ -68,6 +68,11 @@ model Reservation {
   availability        Availability?
   feedback            Feedback?
 
+
+  requester_role String  @default("Staff") @db.VarChar(50)
+  organization   String? @db.VarChar(150)
+
+
   @@index([user_id])
   @@index([reservation_date, status])
   @@map("reservations")

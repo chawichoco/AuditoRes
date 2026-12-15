@@ -2675,13 +2675,15 @@ if (stage === 3) {
         }
         try {
           await apiRequest("/reservations", {
-            method: "POST",
+            method: "POST",   
             body: JSON.stringify({
               event_name: String(data.get("eventName") || "").trim(),
               reason: String(data.get("purpose") || "").trim(),
               reservation_date: date,
               start_time: start,
-              end_time: end
+              end_time: end,
+              requester_role: role,
+              organization: role === "Organization" ? org.trim() : null
             })
           });
 
