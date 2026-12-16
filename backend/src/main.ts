@@ -9,44 +9,30 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
   app.use(helmet());
-  
-  const origins = (
-    process.env.CORS_ORIGIN || 'http://localhost:5500'
-  )
+  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+
+  const origins = (process.env.CORS_ORIGIN || 'http://localhost:5500')
     .split(',')
-    .map(x => x.trim())
+    .map((x) => x.trim())
     .filter(Boolean);
 
-  // Require an explicit frontend origin in production
-  if (
-    process.env.NODE_ENV === 'production' &&
-    (!process.env.CORS_ORIGIN || origins.includes('*'))
-  ) {
-    throw new Error(
-      'A valid CORS_ORIGIN must be configured for production.'
-    );
+  // Require an explicit frontend origin in production.
+  if (process.env.NODE_ENV === 'production' && (!process.env.CORS_ORIGIN || origins.includes('*'))) {
+    throw new Error('A valid CORS_ORIGIN must be configured for production.');
   }
 
-  app.enableCors({
-    origin: origins,
-    credentials: true,
-  });
+  app.enableCors({ origin: origins, credentials: true });
 
-  
-if (process.env.NODE_ENV !== 'production') {
-  const swagger = new DocumentBuilder()
-    .setTitle('AuditoRes API')
-    .setDescription('Single-auditorium reservation backend')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
+  if (process.env.NODE_ENV !== 'production') {
+    const swagger = new DocumentBuilder()
+      .setTitle('AuditoRes API')
+      .setDescription('Single-auditorium reservation backend')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
 
-  SwaggerModule.setup(
-    'api/docs',
-    app,
-    SwaggerModule.createDocument(app, swagger),
-  );
-}
+    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swagger));
+  }
 
   await app.listen(process.env.PORT || 3000);
 }

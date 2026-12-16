@@ -1693,3 +1693,37 @@ p {
 .password-wrap button:hover {
   opacity: 0.7;
 }
+
+
+/* AuditoRes availability and cancellation-policy updates */
+.calendar-day:disabled,
+.calendar-day.fully-booked {
+  color: #777;
+  background: #e7e7e7;
+  border-color: #d1d1d1;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.calendar-day.reserved:not(:disabled) {
+  border-style: dashed;
+}
+
+select option:disabled,
+.time-option-unavailable {
+  color: #888;
+  background: #e7e7e7;
+}
+
+.cancellation-policy-notice {
+  margin-top: 12px;
+}
+
+.cancellation-policy-notice .warning-list {
+  margin-top: 8px;
+}
+
+#cancellation-reason {
+  min-height: 104px;
+  resize: vertical;
+}

@@ -1,4 +1,8 @@
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsString, MaxLength, MinLength } from 'class-validator';
+
 export class CancelReservationDto {
-  @IsOptional() @IsString() @MaxLength(5000) cancellation_reason?: string;
+  @IsString()
+  @MinLength(3)
+  @MaxLength(5000)
+  cancellation_reason: string;
 }

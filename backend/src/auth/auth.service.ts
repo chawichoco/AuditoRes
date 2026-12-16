@@ -6,7 +6,7 @@ import { RegisterDto } from './dto/register.dto';
 import { randomInt, randomBytes } from 'crypto';
 import { MailService } from './mail.service';
 
-const safeUser = (u: any) => ({ user_id: u.user_id, first_name: u.first_name, last_name: u.last_name, email: u.email, is_active: u.is_active, account_status: u.account_status, created_at: u.created_at, role: { role_name: u.role.role_name } });
+const safeUser = (u: any) => ({ user_id: u.user_id, first_name: u.first_name, last_name: u.last_name, email: u.email, is_active: u.is_active, account_status: u.account_status, cancellation_warnings: u.cancellation_warnings ?? 0, booking_ban_until: u.booking_ban_until ?? null, created_at: u.created_at, role: { role_name: u.role.role_name } });
 
 @Injectable()
 export class AuthService {

@@ -98,6 +98,9 @@
       : (["staff", "instructor", "organization"].includes(normalizedRole)
           ? normalizedRole.charAt(0).toUpperCase() + normalizedRole.slice(1)
           : ((existing && existing.role && existing.role !== "User") ? existing.role : "Staff"));
+    const banUntil = person.booking_ban_until || (existing && existing.banUntil) || null;
+    const isCurrentlyBanned = Boolean(banUntil && new Date(banUntil).getTime() > Date.now());
+    const apiAccountStatus = String(person.account_status || "").toUpperCase();
     const localUser = {
       ...(existing || {}),
       id,
@@ -105,7 +108,9 @@
       email: person.email || (existing && existing.email) || "",
       role: displayRole,
       isAdmin: normalizedRole === "admin",
-      accountStatus: (existing && existing.accountStatus) || "Active",
+      accountStatus: isCurrentlyBanned ? "Banned" : (apiAccountStatus === "APPROVED" ? "Active" : apiAccountStatus === "REJECTED" ? "Rejected" : apiAccountStatus === "PENDING" ? "Pending" : ((existing && existing.accountStatus) || "Active")),
+      cancellationWarnings: Number(person.cancellation_warnings ?? (existing && existing.cancellationWarnings) ?? 0),
+      banUntil,
       createdAt: person.created_at || (existing && existing.createdAt) || new Date().toISOString()
     };
     if (existing) Object.assign(existing, localUser);
@@ -127,6 +132,7 @@
       status: normalizeApiStatus(row.status),
       submittedAt: row.created_at || row.submitted_at || row.submittedAt || new Date().toISOString(),
       rejectionReason: row.rejection_reason || row.rejectionReason || "",
+      cancellationReason: row.cancellation_reason || row.cancellationReason || "",
       cancelledAt: row.cancelled_at || row.cancelledAt || null,
       role: row.requester_role || row.role || "",
       organization: row.organization || "",
@@ -142,6 +148,96 @@
     }
     D.state.reservations = rows.map(normalizeApiReservation);
     return D.state.reservations;
+  }
+
+  function monthBounds(date) {
+    const first = new Date(date.getFullYear(), date.getMonth(), 1);
+    const last = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+    return { from: isoDay(first), to: isoDay(last) };
+  }
+
+  async function loadAvailabilityForMonth(date) {
+    const range = monthBounds(date);
+    const query = "?from=" + encodeURIComponent(range.from) + "&to=" + encodeURIComponent(range.to);
+    const result = await apiRequest("/availability/occupied" + query);
+    apiOccupiedReservations = Array.isArray(result.reservations) ? result.reservations.map((item) => ({
+      date: String(item.date || item.reservation_date || "").slice(0, 10),
+      startTime: normalizeApiTime(item.start_time),
+      endTime: normalizeApiTime(item.end_time),
+      status: normalizeApiStatus(item.status),
+      eventName: item.event_name || "Reservation",
+      id: item.reservation_id
+    })) : [];
+    apiBlockedSchedules = Array.isArray(result.blocks) ? result.blocks.map((item) => ({
+      date: String(item.date || "").slice(0, 10),
+      startTime: normalizeApiTime(item.start_time),
+      endTime: normalizeApiTime(item.end_time),
+      purpose: item.purpose || "Blocked by administrator"
+    })) : [];
+    availabilityLoadError = "";
+    return result;
+  }
+
+  async function loadCurrentUserFromApi() {
+    try {
+      apiCurrentUser = await apiRequest("/auth/me");
+      if (user) {
+        user.cancellationWarnings = Number(apiCurrentUser.cancellation_warnings || 0);
+        user.banUntil = apiCurrentUser.booking_ban_until || null;
+        if (user.banUntil && new Date(user.banUntil).getTime() > Date.now()) user.accountStatus = "Banned";
+      }
+      return apiCurrentUser;
+    } catch (error) {
+      console.warn("Could not load current account restrictions.", error);
+      return null;
+    }
+  }
+
+  async function loadAdminUsersFromApi() {
+    const people = await apiRequest("/users");
+    if (!Array.isArray(people)) throw new Error("The users endpoint returned an unexpected response.");
+    const mapped = people.map(upsertApiReservationUser);
+    D.state.users = D.state.users.filter((item) => item.isAdmin && !String(item.id).startsWith("api-"));
+    D.state.users.push(...mapped);
+    return mapped;
+  }
+
+  function timeToMinutes(value) {
+    const match = String(value || "").match(/^(\d{1,2}):(\d{2})/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : -1;
+  }
+
+  function intervalOverlaps(date, start, end) {
+    if (D.state.blockedDates.some((item) => item.date === date)) return true;
+    const startMinutes = timeToMinutes(start);
+    const endMinutes = timeToMinutes(end);
+    if (startMinutes < 0 || endMinutes <= startMinutes) return true;
+    const reservationConflict = apiOccupiedReservations.some((item) =>
+      item.date === date && startMinutes < timeToMinutes(item.endTime) && endMinutes > timeToMinutes(item.startTime)
+    );
+    const blockConflict = apiBlockedSchedules.some((item) =>
+      item.date === date && startMinutes < timeToMinutes(item.endTime) && endMinutes > timeToMinutes(item.startTime)
+    );
+    return reservationConflict || blockConflict;
+  }
+
+  function dateIsFullyUnavailable(date) {
+    if (D.state.blockedDates.some((item) => item.date === date)) return true;
+    const ranges = [
+      ...apiOccupiedReservations.filter((item) => item.date === date),
+      ...apiBlockedSchedules.filter((item) => item.date === date),
+    ].map((item) => [timeToMinutes(item.startTime), timeToMinutes(item.endTime)])
+      .filter((range) => range[0] >= 0 && range[1] > range[0])
+      .sort((a, b) => a[0] - b[0]);
+    let coveredUntil = CONFIG.OPENING_HOUR * 60;
+    const closing = CONFIG.CLOSING_HOUR * 60;
+    for (const range of ranges) {
+      if (range[1] <= coveredUntil) continue;
+      if (range[0] > coveredUntil) return false;
+      coveredUntil = Math.max(coveredUntil, range[1]);
+      if (coveredUntil >= closing) return true;
+    }
+    return coveredUntil >= closing;
   }
   async function loadAdminApplications() {
     const host = $("#app-content");
@@ -253,6 +349,10 @@
   const pageKey = currentPage.replace(/^admin-/, "").replace(/^user-/, "");
   const user = D.currentUser;
   const newAdminIds = new Set();
+  let apiCurrentUser = null;
+  let apiOccupiedReservations = [];
+  let apiBlockedSchedules = [];
+  let availabilityLoadError = "";
   const MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
@@ -303,10 +403,10 @@
   }
   function cancellationWarningsMarkup() {
     const warnings = [
-      "Cancellation is available for " +
-        CONFIG.CANCEL_WINDOW_MINUTES +
-        " minutes after you submit your request.",
-      ...CONFIG.CANCELLATION_WARNINGS,
+      "You may cancel within " + CONFIG.CANCEL_WINDOW_MINUTES + " minutes after submitting your reservation.",
+      "Every successful cancellation adds one warning to your account.",
+      "When you receive two warnings, new reservation requests are blocked for five months.",
+      "A cancellation reason is required and will be visible to the administrator.",
     ];
     return (
       '<ul class="warning-list">' +
@@ -334,7 +434,9 @@
     const left =
       CONFIG.CANCEL_WINDOW_MINUTES * 60000 - (Date.now() - submitted);
     let cancelControl = "";
-    if (options.allowCancel && cancelable) {
+    if (options.admin && cancelable) {
+      cancelControl = '<button class="danger-button" data-action="admin-cancel-reservation" data-id="' + esc(reservation.id) + '">Cancel request</button>';
+    } else if (options.allowCancel && cancelable) {
       cancelControl =
         left > 0
           ? '<button class="danger-button" data-action="cancel-reservation" data-id="' +
@@ -378,9 +480,10 @@
       "</p>" +
       (reservation.purpose ? "<p>" + esc(reservation.purpose) + "</p>" : "") +
       (reservation.rejectionReason
-        ? "<p><strong>Admin reason:</strong> " +
-          esc(reservation.rejectionReason) +
-          "</p>"
+        ? "<p><strong>Admin reason:</strong> " + esc(reservation.rejectionReason) + "</p>"
+        : "") +
+      (options.admin && reservation.cancellationReason
+        ? "<p><strong>Cancellation reason:</strong> " + esc(reservation.cancellationReason) + "</p>"
         : "") +
       (reservation.conflicting
         ? '<p class="inline-error">This request conflicts with another approved reservation.</p>'
@@ -725,6 +828,8 @@
       roleText(person) +
       "</p>" +
       badge(person.accountStatus) +
+      '<p class="role-line">Cancellation warnings: <strong>' + Number(person.cancellationWarnings || 0) + ' / 2</strong></p>' +
+      (person.banUntil && new Date(person.banUntil).getTime() > Date.now() ? '<p class="inline-error">Booking ban until ' + esc(fmtDate(String(person.banUntil).slice(0, 10))) + '</p>' : '') +
       '</div><button class="dots" data-action="user-menu" data-id="' +
       esc(person.id) +
       '" aria-label="Account actions">•••</button></div></article>'
@@ -787,7 +892,7 @@
         ) +
         card(
           "",
-          '<div id="user-calendar"></div><p class="muted" style="margin:14px 0 0">Blocked dates and dates with a conflicting reservation cannot be selected.</p>',
+          '<div id="user-calendar"></div><p class="muted" style="margin:14px 0 0">Fully occupied dates are gray and disabled. Partially booked dates remain selectable; unavailable times are gray in the time selectors.</p>',
         )
       );
     if (pageKey === "reserve") return reservePage();
@@ -873,12 +978,13 @@
       fmtDate((target.createdAt || "").slice(0, 10)) +
       "</p>" +
       badge(target.accountStatus) +
+      (!admin ? '<p class="role-line">Cancellation warnings: <strong>' + Number(apiCurrentUser?.cancellation_warnings ?? target.cancellationWarnings ?? 0) + ' / 2</strong></p>' : '') +
       (target.restrictionReason
         ? '<p class="inline-error" style="margin-top:10px"><strong>Account restriction:</strong> ' +
           esc(target.restrictionReason) +
-          (target.banUntil ? " · Ban ends " + fmtDate(target.banUntil) : "") +
+          (target.banUntil ? " · Ban ends " + fmtDate(String(target.banUntil).slice(0, 10)) : "") +
           "</p>"
-        : "") +
+        : (target.banUntil && new Date(target.banUntil).getTime() > Date.now() ? '<p class="inline-error" style="margin-top:10px"><strong>Booking restriction:</strong> You cannot submit new reservations until ' + esc(fmtDate(String(target.banUntil).slice(0, 10))) + '.</p>' : "")) +
       "</div></div></section>" +
       (!admin
         ? '<div class="grid grid-3" style="margin-top:16px"><div class="stat-card"><span class="stat-label">Reservations</span><strong class="stat-value">' +
@@ -916,6 +1022,8 @@
     );
   }
   function reservePage() {
+    const bookingBanUntil = apiCurrentUser?.booking_ban_until || null;
+    const hasActiveBookingBan = Boolean(bookingBanUntil && new Date(bookingBanUntil).getTime() > Date.now());
     const requestedDate = new URLSearchParams(location.search).get("date");
     const selectedDate = requestedDate
       ? new Date(requestedDate + "T00:00:00")
@@ -941,9 +1049,11 @@
         "Request reservation",
         "Pick an available date and time for your event.",
       ) +
+      (hasActiveBookingBan ? '<div class="notice" role="alert"><strong>Reservation booking is temporarily restricted.</strong><p>You cannot submit new reservation requests until ' + esc(fmtDate(String(bookingBanUntil).slice(0, 10))) + '.</p></div>' : '') +
       '<div class="grid grid-2"><div><section class="card"><h2>Reservation details</h2><p class="muted">Auditorium hours are 8:00 AM–10:00 PM. Minimum duration: ' +
       CONFIG.MIN_DURATION_HOURS +
       " hour(s).</p>" +
+      (availabilityLoadError ? '<p class="inline-error" role="alert">Availability could not be refreshed: ' + esc(availabilityLoadError) + '. The server will still validate the slot when you submit.</p>' : '') +
       '<form id="reservation-form" class="form-stack"><label class="field">Event name<input name="eventName" required maxlength="100"></label>' +
       '<div class="field-row"><label class="field">Your role<select name="role" id="booking-role"><option>Staff</option><option>Instructor</option><option>Organization</option></select></label><label class="field org-field" hidden>Organization name<input name="organization" id="booking-org"></label></div>' +
       '<label class="field">Date<div class="selected-date-box"><div><span class="selected-date-label">Selected date</span><strong id="selected-date">' +
@@ -963,7 +1073,7 @@
         .map((x) => '<option value="' + x + '">' + fmtTime(x) + "</option>")
         .join("") +
       "</select></label></div>" +
-      '<label class="field">Purpose<textarea name="purpose" required minlength="10" maxlength="500"></textarea></label><p class="form-message"></p><button class="primary-button">Send request →</button></form></section>' +
+      '<label class="field">Purpose<textarea name="purpose" required minlength="10" maxlength="500"></textarea></label><p class="form-message"></p><button class="primary-button"' + (hasActiveBookingBan ? ' disabled title="Your five-month booking restriction is still active."' : '') + '>Send request →</button></form></section>' +
       '</div>' +
       '<aside class="notice warning-panel"><h2>Take note!</h2><p>Please review the cancellation warnings:</p>' +
       cancellationWarningsMarkup() +
@@ -979,7 +1089,8 @@
     const first = new Date(year, month, 1),
       totalDays = new Date(year, month + 1, 0).getDate();
     const blocked = D.state.blockedDates;
-    const used = D.state.reservations;
+    const used = apiOccupiedReservations;
+    const serverBlocks = apiBlockedSchedules;
     const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
       .map((x) => '<div class="calendar-weekday">' + x + "</div>")
       .join("");
@@ -988,20 +1099,22 @@
       const date = isoDay(new Date(year, month, n));
       const isPast = date < isoDay(new Date());
       const block = blocked.find((x) => x.date === date);
-      const dayReservations = used.filter(
-        (r) => r.date === date && ["Pending", "Approved"].includes(r.status),
-      );
-      const disabled = isPast || Boolean(block);
-      const style = block
+      const dayReservations = used.filter((r) => r.date === date);
+      const dayBlocks = serverBlocks.filter((r) => r.date === date);
+      const fullyUnavailable = dateIsFullyUnavailable(date);
+      const disabled = isPast || fullyUnavailable;
+      const style = block || dayBlocks.length && fullyUnavailable
         ? "blocked"
-        : dayReservations.length
+        : dayReservations.length || dayBlocks.length
           ? "reserved"
           : "";
-      const info = block
+      const info = block || (dayBlocks.length && fullyUnavailable)
         ? "Blocked"
-        : dayReservations.length
-          ? "Reserved"
-          : "Available";
+        : fullyUnavailable
+          ? "Fully booked"
+          : dayReservations.length || dayBlocks.length
+            ? "Partially booked"
+            : "Available";
       cells +=
         '<button type="button" class="calendar-day ' +
         style +
@@ -1642,6 +1755,31 @@ if (stage === 3) {
         reservationLoadError = error.message || "Unable to load reservations.";
       }
 
+      await loadCurrentUserFromApi();
+
+      if (!isAdminPage && ["calendar", "reserve"].includes(pageKey)) {
+        const requested = pageKey === "reserve"
+          ? new URLSearchParams(location.search).get("date")
+          : null;
+        const referenceDate = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested)
+          ? new Date(requested + "T12:00:00")
+          : new Date();
+        try {
+          await loadAvailabilityForMonth(referenceDate);
+        } catch (error) {
+          availabilityLoadError = error.message || "Unable to load occupied time slots.";
+          console.error("Could not load shared availability.", error);
+        }
+      }
+
+      if (isAdminPage && pageKey === "users") {
+        try {
+          await loadAdminUsersFromApi();
+        } catch (error) {
+          console.error("Could not load admin user restrictions.", error);
+        }
+      }
+
       mount(isAdminPage ? adminPage() : userPage());
 
       if (reservationLoadError) {
@@ -1738,40 +1876,43 @@ if (stage === 3) {
   }
 
   function updateTimeOptions() {
-    const date = $("#booking-date").value,
-      start = $("#start-time"),
-      end = $("#end-time");
-    if (!start || !date) return;
-    Array.from(start.options).forEach((option) => {
-      if (!option.value) return;
-      const conflict = D.state.reservations.some(
-        (r) =>
-          r.date === date &&
-          ["Pending", "Approved"].includes(r.status) &&
-          option.value >= r.startTime &&
-          option.value < r.endTime,
-      );
-      const past =
-        date === isoDay(new Date()) &&
-        new Date(date + "T" + option.value + ":00").getTime() <= Date.now();
-      option.disabled = conflict || past;
+    const date = $("#booking-date")?.value || "";
+    const start = $("#start-time");
+    const end = $("#end-time");
+    if (!start || !end) return;
+
+    const startOptions = Array.from(start.options).filter((option) => option.value);
+    const endOptions = Array.from(end.options).filter((option) => option.value);
+    const selectedStart = start.value;
+    const selectedStartMinutes = timeToMinutes(selectedStart);
+
+    startOptions.forEach((option) => {
+      const startMinutes = timeToMinutes(option.value);
+      const isPast = date === isoDay(new Date()) && new Date(date + "T" + option.value + ":00").getTime() <= Date.now();
+      const insideOccupiedRange = apiOccupiedReservations.some((item) => item.date === date && startMinutes >= timeToMinutes(item.startTime) && startMinutes < timeToMinutes(item.endTime));
+      const insideBlockedRange = apiBlockedSchedules.some((item) => item.date === date && startMinutes >= timeToMinutes(item.startTime) && startMinutes < timeToMinutes(item.endTime));
+      const possibleEnd = endOptions.some((endOption) => {
+        const endMinutes = timeToMinutes(endOption.value);
+        if (endMinutes < startMinutes + CONFIG.MIN_DURATION_HOURS * 60) return false;
+        if (date === isoDay(new Date()) && new Date(date + "T" + endOption.value + ":00").getTime() <= Date.now()) return false;
+        return !intervalOverlaps(date, option.value, endOption.value);
+      });
+      option.disabled = !date || isPast || insideOccupiedRange || insideBlockedRange || !possibleEnd;
+      option.classList.toggle("time-option-unavailable", option.disabled);
+      option.title = option.disabled ? "This start time is unavailable or cannot fit the minimum reservation duration." : "Available start time";
     });
-    const startMinutes = start.value
-      ? start.value.split(":").reduce((n, x) => n * 60 + Number(x), 0)
-      : -1;
-    Array.from(end.options).forEach((option) => {
-      if (!option.value) return;
-      const minutes = option.value
-        .split(":")
-        .reduce((n, x) => n * 60 + Number(x), 0);
-      const past =
-        date === isoDay(new Date()) &&
-        new Date(date + "T" + option.value + ":00").getTime() <= Date.now();
-      option.disabled =
-        past ||
-        startMinutes < 0 ||
-        minutes < startMinutes + CONFIG.MIN_DURATION_HOURS * 60;
+
+    endOptions.forEach((option) => {
+      const endMinutes = timeToMinutes(option.value);
+      const isPast = date === isoDay(new Date()) && new Date(date + "T" + option.value + ":00").getTime() <= Date.now();
+      const tooShort = selectedStartMinutes < 0 || endMinutes < selectedStartMinutes + CONFIG.MIN_DURATION_HOURS * 60;
+      const overlapsOccupied = selectedStartMinutes >= 0 && intervalOverlaps(date, selectedStart, option.value);
+      option.disabled = !date || isPast || tooShort || overlapsOccupied;
+      option.classList.toggle("time-option-unavailable", option.disabled);
+      option.title = option.disabled ? "This end time conflicts with an occupied/blocked slot or is shorter than the minimum duration." : "Available end time";
     });
+
+    if (end.value && end.selectedOptions[0]?.disabled) end.value = "";
   }
   function setCount(id, value) {
     const node = $(id);
@@ -1857,41 +1998,22 @@ if (stage === 3) {
     const person = D.userById(id);
     if (!person) return;
     const history = D.state.reservations
-      .filter((r) => r.userId === person.id)
+      .filter((reservation) => reservation.userId === person.id)
       .sort((a, b) => b.date.localeCompare(a.date));
-    const action = person.accountStatus === "Warned" ? "ban-user" : "warn-user";
-    const label =
-      person.accountStatus === "Warned"
-        ? "Ban account for 5 months"
-        : "Give warning";
-    const actionButton =
-      person.accountStatus === "Banned"
-        ? '<button class="secondary-button user-history-action" disabled>Account already banned</button>'
-        : '<button class="primary-button user-history-action" data-action="' +
-          action +
-          '" data-id="' +
-          esc(person.id) +
-          '">' +
-          label +
-          " →</button>";
+    const activeBan = person.banUntil && new Date(person.banUntil).getTime() > Date.now();
     openModal(
       esc(person.name) + " · " + esc(person.email),
-      "<p>" +
-        roleText(person) +
-        " · " +
-        badge(person.accountStatus) +
-        "</p><h3>Reservation history</h3>" +
-        (history.length
-          ? '<div class="list">' +
-            history.map((r) => reservationCard(r, { admin: true })).join("") +
-            "</div>"
-          : '<p class="muted">No reservations.</p>') +
-        actionButton,
-      "",
+      '<p>' + roleText(person) + ' · ' + badge(person.accountStatus) + '</p>' +
+        '<div class="notice"><strong>Cancellation warnings:</strong> ' + Number(person.cancellationWarnings || 0) + ' / 2' +
+        (activeBan ? '<p><strong>Booking ban active until:</strong> ' + esc(fmtDate(String(person.banUntil).slice(0, 10))) + '</p>' : '') +
+        '<p class="muted">Each successful user cancellation adds one warning. Two warnings trigger a five-month booking ban.</p></div>' +
+        '<h3>Reservation history</h3>' +
+        (history.length ? '<div class="list">' + history.map((reservation) => reservationCard(reservation, { admin: true })).join('') + '</div>' : '<p class="muted">No reservations.</p>'),
+      '<button class="secondary-button" data-action="close-modal">Close</button>',
       true,
     );
   }
-  function handleAction(action, target) {
+  async function handleAction(action, target) {
     const id = target.dataset.id;
     if (action === "menu") {
       $("#main-nav").classList.add("open");
@@ -1926,6 +2048,15 @@ if (stage === 3) {
     }
     if (action === "user-calendar-prev" || action === "user-calendar-next") {
       userCalendarOffset = Number(target.dataset.offset);
+      const month = new Date();
+      month.setDate(1);
+      month.setMonth(month.getMonth() + userCalendarOffset);
+      try {
+        await loadAvailabilityForMonth(month);
+      } catch (error) {
+        availabilityLoadError = error.message || "Unable to refresh availability.";
+        toast("Could not refresh availability: " + availabilityLoadError);
+      }
       refreshDynamic();
     }
     if (action === "admin-calendar-prev") {
@@ -1940,7 +2071,8 @@ if (stage === 3) {
     if (action === "user-menu") showUserMenu(id);
     if (action === "approve") showApproveModal(id);
     if (action === "reject") showRejectModal(id);
-    if (action === "cancel-reservation") cancelReservation(id);
+    if (action === "cancel-reservation") cancelReservation(id, false);
+    if (action === "admin-cancel-reservation") cancelReservation(id, true);
     if (action === "simulate-race") simulateRace();
     if (action === "warn-user" || action === "ban-user")
       showRestrictionModal(id, action);
@@ -2023,25 +2155,28 @@ if (stage === 3) {
         '">Yes, continue</button>',
     );
   }
-  function cancelReservation(id) {
-    const r = D.state.reservations.find((x) => x.id === id);
-    if (!r || !["Pending", "Approved"].includes(r.status)) return;
-    const left =
-      CONFIG.CANCEL_WINDOW_MINUTES * 60000 -
-      (Date.now() - new Date(r.submittedAt).getTime());
-    if (left <= 0) {
-      toast("The cancellation window has ended.");
+  function cancelReservation(id, isAdminAction) {
+    const reservation = D.state.reservations.find((item) => item.id === id);
+    if (!reservation || !["Pending", "Approved"].includes(reservation.status)) return;
+    const submitted = new Date(reservation.submittedAt || 0).getTime();
+    const left = CONFIG.CANCEL_WINDOW_MINUTES * 60000 - (Date.now() - submitted);
+    if (!isAdminAction && (!Number.isFinite(submitted) || left <= 0)) {
+      toast("The 60-minute cancellation window has ended. Please contact the administrator.");
       filterMyReservations();
       return;
     }
+
+    const warningCount = Number(apiCurrentUser?.cancellation_warnings ?? user?.cancellationWarnings ?? 0);
+    const policy = isAdminAction
+      ? '<div class="notice cancellation-policy-notice"><strong>Administrator cancellation</strong><p>This action can be used after the user&#39;s 60-minute cancellation window. It requires a reason and does not add a cancellation warning to the requester.</p></div>'
+      : '<p class="muted">Current cancellation warnings: <strong>' + warningCount + '</strong> of 2.</p><div class="notice cancellation-policy-notice"><strong>Important cancellation policy</strong><ul class="warning-list"><li>You may cancel within 60 minutes after submitting the reservation.</li><li>Every successful cancellation adds one warning to your account.</li><li>After two warnings, new reservation requests are blocked for five months.</li><li>Your cancellation reason will be saved and visible to the administrator.</li></ul></div>';
     openModal(
-      "Cancel this reservation?",
-      '<div class="notice"><strong>Cancellation warnings</strong>' +
-        cancellationWarningsMarkup() +
-        "</div>",
-      '<button class="secondary-button" data-action="close-modal">Keep reservation</button><button class="danger-button" data-action="confirm-cancel" data-id="' +
-        id +
-        '">Cancel reservation</button>',
+      isAdminAction ? "Cancel reservation as administrator?" : "Cancel this reservation?",
+      '<p>Please provide a reason for cancelling <strong>' + esc(reservation.eventName) + '</strong>.</p>' +
+        '<label class="field" for="cancellation-reason">Cancellation reason <span aria-hidden="true">*</span><textarea id="cancellation-reason" rows="4" minlength="3" maxlength="5000" required placeholder="Explain why this reservation is being cancelled..."></textarea></label>' +
+        policy +
+        '<p class="form-message" aria-live="polite"></p>',
+      '<button class="secondary-button" data-action="close-modal">Keep reservation</button><button class="danger-button" data-action="confirm-cancel" data-admin="' + Boolean(isAdminAction) + '" data-id="' + esc(id) + '">Confirm cancellation</button>',
     );
   }
   function simulateRace() {
@@ -2134,26 +2269,43 @@ if (stage === 3) {
         return;
       }
       if (action === "confirm-cancel") {
-        const r = D.state.reservations.find((x) => x.id === target.dataset.id),
-          left = r
-            ? CONFIG.CANCEL_WINDOW_MINUTES * 60000 -
-              (Date.now() - new Date(r.submittedAt).getTime())
-            : 0;
-        if (!r || left <= 0) {
+        const reservation = D.state.reservations.find((item) => item.id === target.dataset.id);
+        const reasonField = $("#cancellation-reason");
+        const message = $(".modal-card .form-message");
+        const reason = String(reasonField?.value || "").trim();
+        const left = reservation
+          ? CONFIG.CANCEL_WINDOW_MINUTES * 60000 - (Date.now() - new Date(reservation.submittedAt).getTime())
+          : 0;
+        const isAdminAction = target.dataset.admin === "true";
+        if (!reservation || (!isAdminAction && left <= 0)) {
           closeModal();
-          toast("The cancellation window has ended.");
+          toast("The 60-minute cancellation window has ended. Please contact the administrator.");
           return;
         }
+        if (reason.length < 3) {
+          if (message) {
+            message.className = "inline-error";
+            message.textContent = "Please enter a cancellation reason of at least 3 characters.";
+          }
+          reasonField?.focus();
+          return;
+        }
+        target.disabled = true;
+        target.textContent = "Cancelling...";
         try {
           await apiRequest("/reservations/" + encodeURIComponent(target.dataset.id) + "/cancel", {
             method: "PATCH",
-            body: JSON.stringify({ cancellation_reason: "Cancelled by requester" })
+            body: JSON.stringify({ cancellation_reason: reason })
           });
           closeModal();
           location.reload();
         } catch (error) {
-          closeModal();
-          toast("Could not cancel reservation: " + error.message);
+          target.disabled = false;
+          target.textContent = "Confirm cancellation";
+          if (message) {
+            message.className = "inline-error";
+            message.textContent = error.message || "Could not cancel reservation.";
+          }
         }
         return;
       }
@@ -2660,22 +2812,22 @@ if (stage === 3) {
           message.textContent = error;
           return;
         }
-        const blockedTime = D.overlap(date, start, end);
-        if (blockedTime) {
+        if (intervalOverlaps(date, start, end)) {
           message.className = "inline-error";
-          message.textContent =
-            "That time overlaps " +
-            blockedTime.eventName +
-            " (" +
-            fmtTime(blockedTime.startTime) +
-            "–" +
-            fmtTime(blockedTime.endTime) +
-            ").";
+          message.textContent = "That time overlaps an existing pending/approved reservation or an administrator-blocked slot. Please choose another time.";
           return;
         }
         try {
+          const availability = await apiRequest("/availability/check?date=" + encodeURIComponent(date) + "&start_time=" + encodeURIComponent(start) + "&end_time=" + encodeURIComponent(end));
+          if (!availability.available) {
+            message.className = "inline-error";
+            message.textContent = "That time is no longer available. Please choose another date or time.";
+            await loadAvailabilityForMonth(new Date(date + "T12:00:00")).catch(() => {});
+            updateTimeOptions();
+            return;
+          }
           await apiRequest("/reservations", {
-            method: "POST",   
+            method: "POST",
             body: JSON.stringify({
               event_name: String(data.get("eventName") || "").trim(),
               reason: String(data.get("purpose") || "").trim(),

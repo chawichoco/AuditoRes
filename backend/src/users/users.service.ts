@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.module';
 import { UpdateUserDto } from './dto/update-user.dto';
 
-const select = { user_id: true, first_name: true, last_name: true, email: true, is_active: true, account_status: true, created_at: true, role: { select: { role_id: true, role_name: true } } };
+const select = { user_id: true, first_name: true, last_name: true, email: true, is_active: true, account_status: true, cancellation_warnings: true, booking_ban_until: true, created_at: true, role: { select: { role_id: true, role_name: true } } };
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}
